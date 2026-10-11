@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* Experimental USB-A bring-up. Keep the baseline DT available in GRUB.
+ * SoC nodes in usb-soc.dtsi are extracted from this build's sc8180x.dtsi.
+ * See USB-TEST.md for the evidence, assumptions and limits.
+ */
+#include "sc8180xp-dell-inspiron-14-3420.dts"
+#include <dt-bindings/clock/qcom,gcc-sc8180x.h>
+#include <dt-bindings/clock/qcom,rpmh.h>
+#include <dt-bindings/interconnect/qcom,sc8180x.h>
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/power/qcom-rpmpd.h>
+#include <dt-bindings/regulator/qcom,rpmh-regulator.h>
+#include <dt-bindings/soc/qcom,rpmh-rsc.h>
+#include "usb-soc.dtsi"
+#include "dell-smmu-irqs.dtsi"
+
+/* No CPU idle, cpufreq, display, remoteproc or other boards' RAM layout.
+ * cmd-db at 0x85f20000 is the upstream SC8180X location, not ACPI-derived.
+ * Driver validates its magic and refuses to serve votes if it is absent.
+ */
+
+&apps_smmu {
+	/* IORT flags: non-coherent page table walks. USB2._CCA is also zero. */
+	/delete-property/ dma-coherent;
+};
+
+&pdc {
+	#address-cells = <0>;
+};
+
+&apps_rsc {
+	/* DSDT PEP0 USB2 D0 votes (lines 50365-50445):
+	 * L12A 1.8V, L16E 3.072V, L3C 1.2V, L9E 0.912V, L5E 0.88V.
+	 * PMIC compatible/PHY supply assignments follow SC8180X Primus.
+	 * Unspecified parent SMPS/BOB rails remain firmware-managed; no dummy
+	 * fixed regulators or guessed parent voltages are introduced here.
+	 */
+	regulators-0 {
+		compatible = "qcom,pmc8180-rpmh-regulators";
+		qcom,pmic-id = "a";
+		vreg_l12a: ldo12 {
+			regulator-name = "usb-l12a";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-always-on;
+		};
+	};
+
+	regulators-1 {
+		compatible = "qcom,pmc8180c-rpmh-regulators";
+		qcom,pmic-id = "c";
+		vreg_l3c: ldo3 {
+			regulator-name = "usb-l3c";
+			regulator-min-microvolt = <1200000>;
+			regulator-max-microvolt = <1200000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-always-on;
+		};
+	};
+
+	regulators-2 {
+		compatible = "qcom,pmc8180-rpmh-regulators";
+		qcom,pmic-id = "e";
+		vreg_l5e: ldo5 {
+			regulator-name = "usb-l5e";
+			regulator-min-microvolt = <880000>;
+			regulator-max-microvolt = <880000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-always-on;
+		};
+		/* D0 also votes this rail, though PHY bindings don't name a consumer. */
+		ldo9 {
+			regulator-name = "usb-l9e";
+			regulator-min-microvolt = <912000>;
+			regulator-max-microvolt = <912000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-always-on;
+		};
+		vreg_l16e: ldo16 {
+			regulator-name = "usb-l16e";
+			regulator-min-microvolt = <3072000>;
+			regulator-max-microvolt = <3072000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			regulator-always-on;
+		};
+	};
+};
+
+&usb_mp_hsphy0 {
+	vdda-pll-supply = <&vreg_l5e>;
+	vdda18-supply = <&vreg_l12a>;
+	vdda33-supply = <&vreg_l16e>;
+	status = "okay";
+};
+
+&usb_mp_hsphy1 {
+	vdda-pll-supply = <&vreg_l5e>;
+	vdda18-supply = <&vreg_l12a>;
+	vdda33-supply = <&vreg_l16e>;
+	/* USB2.PHYC writes override X1=0x40, X2=0x2c. Values below encode
+	 * those fields using the upstream femto-v2 tuning binding.
+	 */
+	qcom,hs-amplitude-bp = <(-660)>;
+	qcom,pre-emphasis-duration-bp = <20000>;
+	qcom,pre-emphasis-amplitude-bp = <10000>;
+	qcom,hs-rise-fall-time-bp = <5430>;
+	qcom,hs-crossover-voltage-microvolt = <0>;
+	qcom,hs-output-impedance-micro-ohms = <0>;
+	status = "okay";
+};
+
+&usb_mp_qmpphy0 {
+	vdda-phy-supply = <&vreg_l5e>;
+	vdda-pll-supply = <&vreg_l3c>;
+	status = "okay";
+};
+
+&usb_mp_qmpphy1 {
+	vdda-phy-supply = <&vreg_l5e>;
+	vdda-pll-supply = <&vreg_l3c>;
+	status = "okay";
+};
+
+&usb_mp {
+	/* No guessed VBUS GPIO: use firmware-powered USB-A for this test.
+	 * Match the nine actual USB2._CRS interrupts. ACPI has no hs_phy_1/2
+	 * entries; don't invent them from another firmware's SoC description.
+	 */
+	interrupts-extended = <&intc GIC_SPI 656 IRQ_TYPE_LEVEL_HIGH>,
+			     <&intc GIC_SPI 655 IRQ_TYPE_LEVEL_HIGH>,
+			     <&pdc 59 IRQ_TYPE_EDGE_RISING>,
+			     <&pdc 46 IRQ_TYPE_EDGE_RISING>,
+			     <&pdc 71 IRQ_TYPE_EDGE_RISING>,
+			     <&pdc 68 IRQ_TYPE_EDGE_RISING>,
+			     <&pdc 7 IRQ_TYPE_LEVEL_HIGH>,
+			     <&pdc 30 IRQ_TYPE_LEVEL_HIGH>;
+	interrupt-names = "pwr_event_1", "pwr_event_2",
+			  "dp_hs_phy_1", "dm_hs_phy_1",
+			  "dp_hs_phy_2", "dm_hs_phy_2",
+			  "ss_phy_1", "ss_phy_2";
+	status = "okay";
+};
+
+&usb_mp_dwc3 {
+	/* USB2._CRS: INTID 0x2ae; IORT USB2 -> SMMU@15000000 SID 0x60. */
+	dr_mode = "host";
+	maximum-speed = "super-speed";
+};

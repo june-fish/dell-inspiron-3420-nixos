@@ -30,7 +30,8 @@ case " $(cat /proc/cmdline) " in
     # No disk, network or keyboard is required. Record the screen with a camera.
     # Page once, then retain the success marker/heartbeat instead of scrolling
     # forever. Logs are RAM-only and disappear at power-off.
-    for log in /run/dell-boot-probe/platform.txt /run/dell-boot-probe/dmesg.txt; do
+    for log in /run/dell-boot-probe/usb.txt /run/dell-boot-probe/platform.txt /run/dell-boot-probe/dmesg.txt; do
+      [ -r "$log" ] || continue
       total=$(wc -l < "$log")
       first=1
       while [ "$first" -le "$total" ]; do
@@ -47,7 +48,7 @@ case " $(cat /proc/cmdline) " in
     echo '=== DELL DT INITRAMFS REACHED ==='
     echo 'Logs captured in /run/dell-boot-probe (RAM only).'
     echo 'Diagnostic hold: deliberately NOT waiting for USB/root filesystem.'
-    echo 'Storage, network and keyboard are not described by this minimal DT.'
+    echo 'USB-test entries attempt USB-A; baseline DT has no storage/network/keyboard.'
     echo 'Power off manually when finished; no automatic reboot.'
     while :; do
       echo "alive: $(cat /proc/uptime); CPUs: $(cat /sys/devices/system/cpu/online)"

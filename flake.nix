@@ -73,6 +73,35 @@
                 IKCONFIG = yes;
                 IKCONFIG_PROC = yes;
 
+                # USB-A test DT: drivers must be present before initrd udev.
+                QCOM_SCM = yes;
+                QCOM_COMMAND_DB = yes;
+                QCOM_RPMH = yes;
+                QCOM_RPMHPD = yes;
+                QCOM_CLK_RPMH = yes;
+                SC_GCC_8180X = yes;
+                REGULATOR_QCOM_RPMH = yes;
+                INTERCONNECT_QCOM_SC8180X = yes;
+                QCOM_PDC = yes;
+                ARM_SMMU = yes;
+                PHY_QCOM_USB_SNPS_FEMTO_V2 = yes;
+                PHY_QCOM_QMP = yes;
+                PHY_QCOM_QMP_USB = yes;
+                USB = yes;
+                USB_DWC3 = yes;
+                USB_DWC3_QCOM = yes;
+                USB_XHCI_HCD = yes;
+                USB_XHCI_PLATFORM = yes;
+                USB_STORAGE = yes;
+                USB_UAS = yes;
+                SCSI = yes;
+                BLK_DEV_SD = yes;
+                HID = yes;
+                HID_GENERIC = yes;
+                USB_HID = yes;
+                INPUT_EVDEV = yes;
+                DEBUG_FS = yes;
+
                 # Preserve the firmware GOP display. Avoid competing fb drivers.
                 DRM = yes;
                 DRM_MSM = module;
@@ -118,12 +147,13 @@
     {
       packages.x86_64-linux = {
         default = self.nixosConfigurations.iso.config.system.build.isoImage;
+        usb-test-dtb = self.nixosConfigurations.iso.config.system.build.dellUsbDtb;
         boot-probe-efi = self.nixosConfigurations.iso.config.system.build.dellProbeEfi;
         boot-probe-grub-config = self.nixosConfigurations.iso.config.system.build.dellProbeGrubConfig;
       };
       nixosConfigurations.iso = nixpkgs.lib.nixosSystem {
         system = "aarch64-linux";
-        specialArgs = { inherit pkgs; };
+        specialArgs = { inherit pkgs; kernelSource = dell-kernel; };
         modules = [
           (
             {

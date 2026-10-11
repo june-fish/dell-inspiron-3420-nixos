@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Extract an explicit USB dependency subset from the target kernel's SC8180X DTS.
+
+This is a build-time source slicer, not an ACPI-to-DT converter. Unselected SoC
+peripherals and all other boards' memory carveouts are deliberately excluded.
+The output is compiled by cpp/dtc to catch dangling dependencies.
+"""
+import pathlib
+import re
+import sys
+
+soc = pathlib.Path(sys.argv[1]).read_text()
+# Keep strings but remove comments before balanced-brace extraction.
+soc = re.sub(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"',
+             lambda m: m[0] if m[0].startswith('"') else '', soc, flags=re.S)
+
+
+def node(label):
+    matches = list(re.finditer(r'(?m)^\s*' + re.escape(label) + r':\s*[^\n{]+\{', soc))
+    if len(matches) != 1:
+        raise ValueError(f'Expected one node with label {label}, got {len(matches)}')
+    start = matches[0].start()
+    brace = soc.index('{', start)
+    depth = 1
+    end = brace + 1
+    while depth:
+        if soc[end] == '{':
+            depth += 1
+        elif soc[end] == '}':
+            depth -= 1
+        end += 1
+    return soc[start:end] + ';\n'
+
+
+print('// Generated from target kernel sc8180x.dtsi; do not edit.\n/ {')
+print('clocks {')
+for label in ('xo_board_clk', 'sleep_clk'):
+    print(node(label))
+print('};\nfirmware {')
+print(node('scm'))
+print('};\nreserved-memory { #address-cells = <2>; #size-cells = <2>; ranges;')
+print(node('aop_cmd_db'))
+print('};')
+for label in ('mc_virt', 'camnoc_virt', 'qup_virt'):
+    print(node(label))
+print('soc { compatible = "simple-bus"; #address-cells = <2>; #size-cells = <2>; ranges; dma-ranges;')
+for label in ('gcc', 'config_noc', 'system_noc', 'aggre1_noc', 'aggre2_noc',
+              'compute_noc', 'mmss_noc', 'gem_noc', 'pdc', 'apps_smmu',
+              'apps_rsc', 'usb_mp_hsphy0', 'usb_mp_hsphy1',
+              'usb_mp_qmpphy0', 'usb_mp_qmpphy1', 'usb_mp'):
+    text = node(label)
+    if label == 'apps_rsc':
+        # Baseline has no cluster idle power domain, and this test never suspends.
+        text = text.replace('power-domains = <&cluster_pd>;', '')
+    print(text)
+print('};\n};')
