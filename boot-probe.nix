@@ -2,9 +2,11 @@
 { config, lib, pkgs, kernelSource, ... }:
 let
   usbDtb = import ./usb-test { inherit pkgs kernelSource; };
-  # The USB DT can disrupt the firmware display. Retain the EFI early
-  # console through framebuffer handoff so we can see late boot failures.
-  usbParams = lib.concatStringsSep " " config.boot.kernelParams;
+  # The USB tree enables the shared apps SMMU. Keep unmatched firmware-owned
+  # streams in bypass so probing it does not cut off the still-active GOP scanout.
+  # USB itself has an explicit SID and still receives a translated DMA domain.
+  # This deliberately relaxes the kernel's secure default for bring-up only.
+  usbParams = lib.concatStringsSep " " (config.boot.kernelParams ++ [ "arm-smmu.disable_bypass=0" ]);
   dtbName = "sc8180xp-dell-inspiron-14-3420.dtb";
   dtb = "${config.hardware.deviceTree.package}/qcom/${dtbName}";
   kernel = "${config.boot.kernelPackages.kernel}/${config.system.boot.loader.kernelFile}";
@@ -15,7 +17,7 @@ let
   grubConfig = pkgs.writeText "dell-boot-probe-grub.cfg" (builtins.unsafeDiscardStringContext ''
     search --no-floppy --file --set=root /EFI/dell-boot-probe
     set timeout=10
-    set default=dell-usb-test
+    set default=dell-dependencies-only
     terminal_output console
     set gfxpayload=keep
 
@@ -35,8 +37,13 @@ let
       devicetree /boot/dtb/sc8180xp-dell-usb.dtb
       initrd /boot/${initrd}
     }
+    menuentry 'Dell: ISOLATION dependencies only (no USB controller)' --id dell-dependencies-only {
+      linux /boot/${kernel} init=${config.system.build.toplevel}/init ${usbParams} usbcore.autosuspend=-1 dell.usbtest=1
+      devicetree /boot/dtb/sc8180xp-dell-no-controller.dtb
+      initrd /boot/${initrd}
+    }
     menuentry 'Dell: EXPERIMENTAL USB-A diagnostics (no keep_bootcon)' {
-      linux /boot/${kernel} init=${config.system.build.toplevel}/init ${lib.concatStringsSep " " (lib.filter (p: p != "keep_bootcon") config.boot.kernelParams)} usbcore.autosuspend=-1 dell.usbtest=1
+      linux /boot/${kernel} init=${config.system.build.toplevel}/init ${lib.concatStringsSep " " ((lib.filter (p: p != "keep_bootcon") config.boot.kernelParams) ++ [ "arm-smmu.disable_bypass=0" ])} usbcore.autosuspend=-1 dell.usbtest=1
       devicetree /boot/dtb/sc8180xp-dell-usb.dtb
       initrd /boot/${initrd}
     }
@@ -114,6 +121,7 @@ in {
     { source = initrd; target = "/boot/${initrd}"; }
     { source = dtb; target = "/boot/dtb/${dtbName}"; }
     { source = "${usbDtb}/sc8180xp-dell-usb.dtb"; target = "/boot/dtb/sc8180xp-dell-usb.dtb"; }
+    { source = "${usbDtb}/sc8180xp-dell-no-controller.dtb"; target = "/boot/dtb/sc8180xp-dell-no-controller.dtb"; }
     { source = "${efi}/EFI"; target = "/EFI"; }
     { source = efiImage; target = "/boot/efi.img"; }
   ];

@@ -1,9 +1,11 @@
 # Experimental Dell USB-A bring-up
 
-The baseline DT remains unchanged and the first/default GRUB entry still uses
-it. The **new USB entries are untested on hardware**. They enable the USB2
-ACPI device (the multiport controller, not “USB 2.0 only”). Start with the
-USB diagnostics entry, not the normal NixOS boot entry.
+The baseline DT remains unchanged. The USB test enables the ACPI USB2
+multiport controller (the name does not mean “USB 2.0 only”), but the current
+experiment limits it to **USB2 high-speed**. Both the SuperSpeed and USB2-only
+tests black out before reaching the diagnostic initramfs. The **automatic
+GRUB default is now an isolation entry** with the same dependency tree but its
+USB controller disabled. This is not a USB enumeration test.
 
 ## Build and test
 
@@ -24,7 +26,10 @@ The normal Git flake workflow needs all referenced new files tracked.
    **USB-A port**, preferably before firmware boot. A standards-compliant hub
    can allow both boot media and keyboard on the same port. Avoid devices with
    valuable mounted data; this is a DMA/power bring-up test.
-3. Record the screen and select **Dell: EXPERIMENTAL USB-A host diagnostics**.
+3. Record the screen and let **Dell: ISOLATION dependencies only (no USB
+   controller)** boot automatically. This entry cannot detect the USB keyboard;
+   it tests whether shared dependencies alone can reproduce the blackout. The
+   full USB2-only host diagnostics entry remains in the menu for comparison.
 4. Kernel/PHY/SMMU drivers are built in. The initramfs waits 15 seconds for
    enumeration, then displays USB IDs, input devices, block devices, IOMMU
    groups, deferred probes and relevant messages before the full boot log.
@@ -36,20 +41,38 @@ The normal Git flake workflow needs all referenced new files tracked.
    This skips the probe and lets the normal initrd find the installation media.
    Boot media must be accessible on the newly enabled controller; USB-C is not.
 
-The default USB diagnostic entry now retains `keep_bootcon`, as the short
-`dellboot3.mp4` recording blacked out after early messages without a visible
-panic. This is only an observability change: if USB initialization powers off
-the display, `keep_bootcon` cannot turn it back on. A separate USB entry without
-`keep_bootcon` is retained for comparison, but cannot be selected if the GRUB
-keyboard does not work. The initramfs probe writes directly to `/dev/tty1` for
-readability; the baseline entry keeps its known-working configuration.
+The default USB diagnostic entry retains `keep_bootcon`. `dellboot4.mp4` proves
+that this preserves output beyond framebuffer registration, but the display goes
+black about 2.5 seconds into kernel boot, well before initramfs. The timing is
+consistent with the apps SMMU probing: this kernel is built with
+`CONFIG_ARM_SMMU_DISABLE_BYPASS_BY_DEFAULT=y`, while the GOP scanout remains
+firmware-owned and has no DT client/domain. Resetting the shared SMMU can
+therefore block the display stream even though Linux does not bind native MDSS.
+
+USB entries now append **`arm-smmu.disable_bypass=0`**. This leaves unmatched
+firmware-owned streams in bypass while the USB core's explicit SID `0x60` still
+gets a translated DMA domain. `dellboot5.mp4` confirms that this avoids the
+earlier SMMU-time blackout: the console reaches xHCI/USB PHY bring-up, then
+blacks out without a visible Oops. The USB2-only test in `dellboot6.mp4` also
+blacks out, before a USB-specific failure can be reliably read. The current tree
+keeps both QMP SuperSpeed PHYs disabled and advertises
+`maximum-speed = "high-speed"`. The new default isolation entry additionally
+disables the DWC3 wrapper, while leaving SMMU and its other dependencies present.
+No USB device can enumerate in that entry.
+
+The bypass parameter is a narrowly scoped bring-up experiment and weakens DMA
+isolation for unmatched devices; it is not suitable as a production default.
+The baseline entries do not enable the SMMU or use it. A separate USB entry
+without `keep_bootcon` remains for comparison. The initramfs probe writes
+directly to `/dev/tty1` for readability.
 
 ## Scope and remaining firmware dependencies
 
 Included in the experimental tree:
 
 - Multiport DWC3/xHCI wrapper and controller at 0x0a4f8800 / 0x0a400000.
-- Two SNPS USB2 PHYs and two QMP USB3 UNI PHYs, host mode.
+- Two SNPS USB2 PHYs in host mode. The two QMP USB3 UNI PHYs are present but
+  disabled for the post-`dellboot5` USB2-only isolation test.
 - GCC/RPMh clocks, GDSC and RPMh power domain, command DB, SCM, regulator votes.
 - SC8180X interconnect providers and USB bandwidth paths.
 - Apps SMMU with USB SID 0x60 and the **Dell IORT's** complete context IRQ list.
@@ -71,10 +94,11 @@ Included in the experimental tree:
   Dell live-memory dump**. The command DB driver checks its magic before serving
   votes. `Invalid Command DB Magic` means stop and obtain the real firmware map;
   do not scan/write guessed addresses or remove dependencies to force probing.
-- Enabling the SMMU and interconnects affects shared SoC state. If the screen
-  freezes/goes blank, retry the baseline entry and report the last visible line.
-  The absence of native display support makes firmware framebuffer continuity
-  dependent on preserving its firmware mappings.
+- Enabling the SMMU and interconnects affects shared SoC state. The USB entries
+  temporarily allow unmatched SMMU streams to bypass so the firmware-owned GOP
+  scanout can continue. That preserves existing firmware mappings but reduces
+  isolation; a complete port must describe and take over display rather than
+  depend on this workaround.
 - USB-C, DP alt mode, charging/role switching, native graphics, internal input,
   NVMe/UFS and wireless are still absent. No USB network adapter driver or SSH
   configuration is added in this iteration; establish host enumeration first.

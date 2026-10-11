@@ -110,16 +110,17 @@
 	status = "okay";
 };
 
+/* Keep both SuperSpeed QMP PHYs disabled for the first useful host test.
+ * dellboot5 preserves GOP through SMMU setup, then blanks immediately after
+ * xHCI starts with both QMP PHYs enabled. USB2-only still exercises the
+ * external USB-A keyboard and removes the least certain PHY/power path.
+ */
 &usb_mp_qmpphy0 {
-	vdda-phy-supply = <&vreg_l5e>;
-	vdda-pll-supply = <&vreg_l3c>;
-	status = "okay";
+	status = "disabled";
 };
 
 &usb_mp_qmpphy1 {
-	vdda-phy-supply = <&vreg_l5e>;
-	vdda-pll-supply = <&vreg_l3c>;
-	status = "okay";
+	status = "disabled";
 };
 
 &usb_mp {
@@ -152,5 +153,7 @@
 	reg = <0 0x0a400000 0 0x10000>;
 	/* USB2._CRS: INTID 0x2ae; IORT USB2 -> SMMU@15000000 SID 0x60. */
 	dr_mode = "host";
-	maximum-speed = "super-speed";
+	maximum-speed = "high-speed";
+	phys = <&usb_mp_hsphy0>, <&usb_mp_hsphy1>;
+	phy-names = "usb2-0", "usb2-1";
 };

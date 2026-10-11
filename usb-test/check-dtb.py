@@ -5,7 +5,10 @@ import struct
 import subprocess
 import sys
 
-blob, iort = sys.argv[1:]
+if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] != 'no-controller'):
+    sys.exit('usage: check-dtb.py DTB IORT.dat [no-controller]')
+blob, iort = sys.argv[1:3]
+no_controller = len(sys.argv) == 4
 b = pathlib.Path(iort).read_bytes()
 
 
@@ -41,10 +44,11 @@ for port in range(2):
     assert 0xd024 + port * 0x80 + 4 <= core_reg[3], 'LLUCTL outside MMIO window'
 wrapper_reg = cells(usb, 'reg')
 assert core_reg[1] + core_reg[3] <= wrapper_reg[1], 'Core overlaps QSCRATCH'
-assert text(usb, 'status') == 'okay'
+assert text(usb, 'status') == ('disabled' if no_controller else 'okay')
 assert text(core, 'dr_mode') == 'host'
-assert text(core, 'phy-names') == 'usb2-0 usb3-0 usb2-1 usb3-1'
-assert len(cells(core, 'phys')) == 4
+assert text(core, 'maximum-speed') == 'high-speed'
+assert text(core, 'phy-names') == 'usb2-0 usb2-1'
+assert len(cells(core, 'phys')) == 2
 assert len(cells(usb, 'clocks')) == 12
 assert cells('/timer', 'interrupts') == [1, 1, 4, 1, 2, 4, 1, 3, 4, 1, 0, 4]
 assert cells('/interrupt-controller@17a00000', 'interrupts') == [1, 8, 4]
@@ -55,8 +59,10 @@ for suffix, rail, voltage in [('0', 'ldo12', 1800000), ('1', 'ldo3', 1200000),
     node = '/soc/rsc@18200000/regulators-' + suffix + '/' + rail
     assert cells(node, 'regulator-min-microvolt') == [voltage]
     assert cells(node, 'regulator-max-microvolt') == [voltage]
-for addr in ('88e4000', '88e5000', '88eb000', '88ec000'):
+for addr in ('88e4000', '88e5000'):
     assert text('/soc/phy@' + addr, 'status') == 'okay'
+for addr in ('88eb000', '88ec000'):
+    assert text('/soc/phy@' + addr, 'status') == 'disabled'
 
 # The PDC's first bank routes line N to SPI 480+N (GSI 512+N).
 # Verify wrapper IRQs against the order used in the board DTS.
@@ -67,4 +73,5 @@ assert ints[:8] == [gic, 0, 656, 4, gic, 0, 655, 4]
 assert ints[8:] == [pdc, 59, 1, pdc, 46, 1, pdc, 71, 1, pdc, 68, 1,
                     pdc, 7, 4, pdc, 30, 4]
 assert cells('/soc/interrupt-controller@b220000', 'qcom,pdc-ranges')[:3] == [0, 480, 94]
-print('PASS: USB resources, PHYs, supplies, IORT SMMU IRQs/SID and baseline timer/GIC.')
+print('PASS: USB2-only resources, HS PHYs, supplies, IORT SMMU IRQs/SID and baseline timer/GIC'
+      + (' (controller disabled).' if no_controller else '.'))

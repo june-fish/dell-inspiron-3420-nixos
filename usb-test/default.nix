@@ -13,4 +13,11 @@ pkgs.runCommand "dell-usb-test-dtb" {
   # Keep generated sources for reviewing exactly what this kernel supplies.
   cp usb-test.dts usb-soc.dtsi dell-smmu-irqs.dtsi $out/
   python3 ${./check-dtb.py} $out/sc8180xp-dell-usb.dtb ${./IORT.dat}
+  # A/B diagnostic: same clock/power/interconnect/SMMU/PHY tree, but do not
+  # probe the DWC3 wrapper or its xHCI child. Never modify the full test DTB.
+  cp $out/sc8180xp-dell-usb.dtb $out/sc8180xp-dell-no-controller.dtb
+  fdtput -t s $out/sc8180xp-dell-no-controller.dtb /soc/usb@a4f8800 status disabled
+  test "$(fdtget -t s $out/sc8180xp-dell-no-controller.dtb /soc/usb@a4f8800 status)" = disabled
+  test "$(fdtget -t s $out/sc8180xp-dell-usb.dtb /soc/usb@a4f8800 status)" = okay
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-controller.dtb ${./IORT.dat} no-controller
 ''
