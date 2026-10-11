@@ -26,8 +26,9 @@ let
   # dellboot13 lost the panel before userspace, which makes the console useless
   # as evidence. Ask the initramfs to power the machine down after holding, so
   # "it switched itself off" reports success with no display at all. Keep the
-  # hold short: dellboot14 ended before a 45 s power-off could have shown up.
-  liveParams = "dell.poweroff=20";
+  # hold short: dellboot14 and dellboot19 both ended before the power-off could
+  # have shown up. 8 s puts it ~10 s after the blackout, inside any recording.
+  liveParams = "dell.poweroff=8";
   # Which DT actually booted has been ambiguous in several recordings. Name the
   # variant in GRUB before handing off, and pass it as dell.probe=<id> so the
   # initramfs banner can repeat it. The kernel ignores dell.probe.
@@ -35,6 +36,7 @@ let
     menuentry '${title}' --id ${id} {
       echo 'Dell fast probe variant: ${id}'
       echo 'Device tree: ${dtb}'
+      echo 'Kernel: ${kernelId}'
       sleep --verbose --interruptible 3
       linux /boot/Image ${params} ${stallParams}${lib.optionalString (live != "") " ${live}"} dell.probe=${id}${lib.optionalString (extra != "") " ${extra}"}
       devicetree /boot/dtb/${dtb}
@@ -42,6 +44,11 @@ let
     }
   '';
   baselineDtbName = "sc8180xp-dell-inspiron-14-3420.dtb";
+  # dellboot19 could not be attributed to a kernel build: the patched kernel's
+  # only new message prints at the instant the panel dies, so "was the fix even
+  # running?" was unanswerable. Put the kernel's store hash on screen during the
+  # GRUB pause instead, where it is readable no matter what happens afterwards.
+  kernelId = builtins.substring 0 8 (baseNameOf kernel);
   entries = [
     { id = "isolation"; title = "Dell fast: isolation (controller disabled)";
       dtb = "sc8180xp-dell-no-controller.dtb"; extra = "arm-smmu.disable_bypass=0"; }
@@ -79,13 +86,30 @@ let
       dtb = baselineDtbName; live = "";
       params = "earlycon=efifb console=tty0 keep_bootcon ignore_loglevel log_buf_len=8M panic=0 acpi=off"; }
   ];
+  # Neither the internal nor a USB keyboard works in this firmware's GRUB, so
+  # the default entry is the ONLY reachable one. Rather than reflash for each
+  # test, advance the default on every boot: power-cycling now walks the list.
+  # GRUB script has no arithmetic, hence the explicit chain. If save_env fails
+  # (read-only medium, no writable env block) rotate stays unset and slot 0
+  # boots every time, which is exactly the old fixed-default behaviour.
+  rotation = [ "trace" "rpmh-only" "usb" ];
+  rotateStep = i: id: let next = toString (if i + 1 < builtins.length rotation then i + 1 else 0); in ''
+    ${if i == 0 then "if" else "elif"} [ "$rotate" = "${toString i}" ]; then
+      set default=${id}
+      set rotate=${next}
+  '';
   grubConfig = pkgs.writeText "dell-fast-probe-grub.cfg" ''
     set timeout=10
-    # With the genpd pd_ignore_unused fix in place, no-phys is the clean A/B:
-    # identical to the dellboot14 blackout except for the kernel change.
-    set default=no-phys
     terminal_output console
     set gfxpayload=keep
+
+    load_env
+${lib.concatStringsSep "" (lib.imap0 rotateStep rotation)}else
+  set default=${builtins.head rotation}
+  set rotate=1
+fi
+    save_env rotate
+    echo "Auto-rotating default; next boot runs slot $rotate"
 
 ${lib.concatMapStrings entry entries}  '';
   # Reuse the GRUB EFI binary from the full ISO, but give it a self-contained
@@ -97,6 +121,9 @@ ${lib.concatMapStrings entry entries}  '';
     cp ${grubEfi}/EFI/BOOT/BOOTAA64.EFI efi/EFI/BOOT/
     cp ${grubConfig} efi/EFI/BOOT/grub.cfg
     grub-script-check efi/EFI/BOOT/grub.cfg
+    # Writable 1024-byte env block that save_env updates in place.
+    grub-editenv efi/EFI/BOOT/grubenv create
+    grub-editenv efi/EFI/BOOT/grubenv set rotate=0
     touch efi/EFI/dell-boot-probe
     cp ${kernel}/Image efi/boot/Image
     cp ${baselineDtb}/qcom/${baselineDtbName} efi/boot/dtb/

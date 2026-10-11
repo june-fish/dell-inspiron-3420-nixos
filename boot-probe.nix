@@ -83,7 +83,7 @@ let
         configfile $prefix/grub.cfg
       ''} \
       part_gpt part_msdos fat iso9660 normal boot linux fdt \
-      configfile search search_fs_file echo test sleep efi_gop
+      configfile search search_fs_file echo test sleep loadenv efi_gop
   '';
   efiImage = pkgs.runCommand "dell-boot-probe-efi.img" {
     nativeBuildInputs = with pkgs.buildPackages; [ dosfstools mtools ];
