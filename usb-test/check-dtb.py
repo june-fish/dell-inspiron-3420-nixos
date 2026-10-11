@@ -5,8 +5,8 @@ import struct
 import subprocess
 import sys
 
-if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in ('no-controller', 'no-smmu')):
-    sys.exit('usage: check-dtb.py DTB IORT.dat [no-controller|no-smmu]')
+if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in ('no-controller', 'no-smmu', 'no-clocks')):
+    sys.exit('usage: check-dtb.py DTB IORT.dat [no-controller|no-smmu|no-clocks]')
 blob, iort = sys.argv[1:3]
 variant = sys.argv[3] if len(sys.argv) == 4 else 'usb'
 no_controller = variant != 'usb'
@@ -35,7 +35,7 @@ irq_pairs = [struct.unpack_from('<II', b, s + global_offset)]
 irq_pairs += [struct.unpack_from('<II', b, s + offset + 8 * n) for n in range(count)]
 expected = [v for irq, flags in irq_pairs for v in (0, irq - 32, 1 if flags & 1 else 4)]
 assert cells(smmu, 'interrupts') == expected
-if variant == 'no-smmu':
+if variant in ('no-smmu', 'no-clocks'):
     assert text(smmu, 'status') == 'disabled'
 else:
     # An absent status means enabled; the extracted upstream node omits it.
@@ -52,6 +52,12 @@ for port in range(2):
 wrapper_reg = cells(usb, 'reg')
 assert core_reg[1] + core_reg[3] <= wrapper_reg[1], 'Core overlaps QSCRATCH'
 assert text(usb, 'status') == ('disabled' if no_controller else 'okay')
+for provider in ('/soc/clock-controller@100000', '/soc/rsc@18200000'):
+    if variant == 'no-clocks':
+        assert text(provider, 'status') == 'disabled'
+    else:
+        assert subprocess.run(['fdtget', '-t', 's', blob, provider, 'status'],
+                              capture_output=True).returncode != 0
 assert text(core, 'dr_mode') == 'host'
 assert text(core, 'maximum-speed') == 'high-speed'
 assert text(core, 'phy-names') == 'usb2-0 usb2-1'

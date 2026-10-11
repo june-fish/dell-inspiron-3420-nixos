@@ -25,4 +25,10 @@ pkgs.runCommand "dell-usb-test-dtb" {
   cp $out/sc8180xp-dell-no-controller.dtb $out/sc8180xp-dell-no-smmu.dtb
   fdtput -t s $out/sc8180xp-dell-no-smmu.dtb /soc/iommu@15000000 status disabled
   python3 ${./check-dtb.py} $out/sc8180xp-dell-no-smmu.dtb ${./IORT.dat} no-smmu
+  # Probe no Qualcomm clock/RPMh provider. USB and SMMU are already disabled;
+  # their consumers cannot safely probe with these providers disabled.
+  cp $out/sc8180xp-dell-no-smmu.dtb $out/sc8180xp-dell-no-clocks.dtb
+  fdtput -t s $out/sc8180xp-dell-no-clocks.dtb /soc/clock-controller@100000 status disabled
+  fdtput -t s $out/sc8180xp-dell-no-clocks.dtb /soc/rsc@18200000 status disabled
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-clocks.dtb ${./IORT.dat} no-clocks
 ''
