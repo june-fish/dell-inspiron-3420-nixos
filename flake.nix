@@ -62,6 +62,10 @@
                 "vfat"
                 "xfs"
               ];
+              hardware.deviceTree = {
+                enable = true;
+                name = "qcom/sc8180xp-dell-inspiron-14-3420.dtb";
+              };
             }
           )
         ];
