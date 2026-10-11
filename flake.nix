@@ -22,6 +22,17 @@
           allowUnfree = true;
           allowUnsupportedSystem = true;
         };
+        overlays = [
+          (final: prev: {
+            ccacheWrapper = prev.ccacheWrapper.override {
+              extraConfig = ''
+                export CCACHE_DIR=/var/cache/ccache
+                export CCACHE_UMASK=007
+                export CCACHE_SLOPPINESS=random_seed
+              '';
+            };
+          })
+        ];
       };
       customKernel = pkgs.linuxPackagesFor (
         pkgs.linux_latest.override {
@@ -29,6 +40,10 @@
             src = dell-kernel;
             version = "7.3.0-rc6";
             modDirVersion = "7.3.0-rc6";
+            stdenv = pkgs.ccacheStdenv;
+            preConfigure = ''
+              export NIX_CFLAGS_COMPILE="$(echo "$NIX_CFLAGS_COMPILE" | sed -e "s/-frandom-seed=[^-]*//")"
+            '';
           };
         }
       );
