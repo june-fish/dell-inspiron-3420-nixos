@@ -59,6 +59,11 @@ let
       dtb = "sc8180xp-dell-no-icc.dtb"; }
     { id = "rpmh-only"; title = "Dell fast: isolation (RPMh only, no GCC)";
       dtb = "sc8180xp-dell-rpmh-only.dtb"; }
+    # dellboot15 ruled the interconnect out. rpmhpd's sync_state drops every
+    # unclaimed domain to corner 0 at the end of init, and pd_ignore_unused
+    # does not cover that path.
+    { id = "no-rpmhpd"; title = "Dell fast: isolation (no RPMh power domains)";
+      dtb = "sc8180xp-dell-no-rpmhpd.dtb"; }
     { id = "usb"; title = "Dell fast: USB2 host";
       dtb = "sc8180xp-dell-usb.dtb";
       extra = "arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 dell.usbtest=1"; }
@@ -71,7 +76,7 @@ let
   ];
   grubConfig = pkgs.writeText "dell-fast-probe-grub.cfg" ''
     set timeout=10
-    set default=no-icc
+    set default=no-rpmhpd
     terminal_output console
     set gfxpayload=keep
 

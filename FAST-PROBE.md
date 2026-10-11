@@ -5,8 +5,8 @@ FAT USB image**, not an ISO. The output is `result-fast` itself (`.img`); it
 contains only the current kernel Image, two USB DTBs, the baseline DTB, GRUB,
 and a static BusyBox initramfs. It omits the 1.5 GiB NixOS installer store
 squashfs and never tries to mount a root disk. The initramfs prints a short
-USB status and holds in RAM. The automatic default is **isolation (no
-interconnect providers)**, the test for the sync_state hypothesis; the previous isolation stages (no-controller,
+USB status and holds in RAM. The automatic default is **isolation (no RPMh
+power domains)**, the test for the rpmhpd sync_state hypothesis; the previous isolation stages (no-controller,
 no-SMMU, no-clocks and no-PHY), the USB2 host entry and the known-working
 minimal DT entry all remain selectable in GRUB.
 
@@ -54,8 +54,16 @@ provider: they all vote through `&apps_bcm_voter` under `rsc@18200000`. Once
 the last provider syncs, `icc_sync_state()` zeroes each node's
 `init_avg`/`init_peak` and re-applies the aggregate, dropping the firmware's
 boot-time NoC bandwidth — and nothing in this DT describes the display, so no
-driver re-requests it. The default entry is now `no-icc`, which disables all
-ten providers; `rpmh-only` splits the remainder. See BOOT-RESULTS.md.
+driver re-requests it. `dellboot15.mp4` tested exactly that with `no-icc` and **blacked out anyway**,
+refuting it.
+
+Every surviving configuration so far has `rsc@18200000` absent or disabled and
+every failing one has it enabled, with PHYs, controller, SMMU and interconnect
+each eliminated. The remaining suspect inside that subtree is `rpmhpd`, which
+clamps every domain to its top corner until `rpmhpd_sync_state()` re-aggregates
+unclaimed domains down to corner 0 at the end of init — a path
+`pd_ignore_unused` does not cover. The default entry is now `no-rpmhpd`. See
+BOOT-RESULTS.md.
 
 **Every entry now identifies itself.** GRUB echoes the variant id and DTB name
 and pauses three seconds before handing off; the kernel receives

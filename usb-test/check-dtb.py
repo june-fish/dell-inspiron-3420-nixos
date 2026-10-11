@@ -6,11 +6,12 @@ import subprocess
 import sys
 
 VARIANTS = ('no-controller', 'no-smmu', 'no-clocks', 'no-phys', 'hsphy0',
-            'no-icc', 'rpmh-only')
+            'no-icc', 'rpmh-only', 'no-rpmhpd')
 # Everything below no-controller in the derivation chain keeps the SMMU off.
-NO_SMMU = ('no-smmu', 'no-clocks', 'no-phys', 'hsphy0', 'no-icc', 'rpmh-only')
+NO_SMMU = ('no-smmu', 'no-clocks', 'no-phys', 'hsphy0', 'no-icc', 'rpmh-only',
+           'no-rpmhpd')
 # Derived from no-phys, so both HS PHYs stay disabled.
-NO_PHYS = ('no-phys', 'no-icc', 'rpmh-only')
+NO_PHYS = ('no-phys', 'no-icc', 'rpmh-only', 'no-rpmhpd')
 ICC_PROVIDERS = ('/interconnect-mc-virt', '/interconnect-camnoc-virt',
                  '/interconnect-qup-virt', '/soc/interconnect@1500000',
                  '/soc/interconnect@1620000', '/soc/interconnect@16e0000',
@@ -78,6 +79,19 @@ for provider in ICC_PROVIDERS:
     else:
         assert subprocess.run(['fdtget', '-t', 's', blob, provider, 'status'],
                               capture_output=True).returncode != 0
+# rpmhpd clamps to the top corner until sync_state re-aggregates it away.
+rpmhpd = '/soc/rsc@18200000/power-controller'
+gcc = '/soc/clock-controller@100000'
+if variant == 'no-rpmhpd':
+    assert text(rpmhpd, 'status') == 'disabled'
+    # GCC is rpmhpd's only consumer here; it must still probe without the link.
+    assert subprocess.run(['fdtget', '-t', 'x', blob, gcc, 'power-domains'],
+                          capture_output=True).returncode != 0
+elif variant != 'no-clocks':
+    assert subprocess.run(['fdtget', '-t', 's', blob, rpmhpd, 'status'],
+                          capture_output=True).returncode != 0
+    assert len(cells(gcc, 'power-domains')) == 2
+
 assert text(core, 'dr_mode') == 'host'
 assert text(core, 'maximum-speed') == 'high-speed'
 assert text(core, 'phy-names') == 'usb2-0 usb2-1'

@@ -66,4 +66,16 @@ pkgs.runCommand "dell-usb-test-dtb" {
   cp $out/sc8180xp-dell-no-phys.dtb $out/sc8180xp-dell-rpmh-only.dtb
   fdtput -t s $out/sc8180xp-dell-rpmh-only.dtb /soc/clock-controller@100000 status disabled
   python3 ${./check-dtb.py} $out/sc8180xp-dell-rpmh-only.dtb ${./IORT.dat} rpmh-only
+  # dellboot15 ruled the interconnect out too, so look at what else syncs at
+  # the end of init. rpmhpd clamps every domain to its highest corner until
+  # sync_state; rpmhpd_sync_state() then sets state_synced and re-aggregates,
+  # dropping any domain nobody enabled to corner 0. Nothing here claims CX/MX
+  # for the display, so the firmware's scanout rails collapse. pd_ignore_unused
+  # does not cover this: it only suppresses genpd_power_off_unused().
+  # rpmhpd's only consumer in this tree is GCC, so drop that link and GCC still
+  # probes with rpmhcc, the RPMh regulators and the BCM voter all present.
+  cp $out/sc8180xp-dell-no-phys.dtb $out/sc8180xp-dell-no-rpmhpd.dtb
+  fdtput -t s $out/sc8180xp-dell-no-rpmhpd.dtb /soc/rsc@18200000/power-controller status disabled
+  fdtput -d $out/sc8180xp-dell-no-rpmhpd.dtb /soc/clock-controller@100000 power-domains
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-rpmhpd.dtb ${./IORT.dat} no-rpmhpd
 ''
