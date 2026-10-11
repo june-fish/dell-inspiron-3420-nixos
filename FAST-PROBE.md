@@ -65,9 +65,23 @@ refuted as well.
 Controller, SMMU, both HS PHYs, all ten interconnect providers and the RPMh
 power domains have each now been switched off individually without saving the
 display. GCC has never been tested on its own; `rpmh-only` on the image does
-that. Rather than keep spending a boot per guess, the default entry is now
-`trace`: the same `no-phys` DT plus `initcall_debug`, so the last `calling %pS`
-line with no matching `returned` names the culprit. See BOOT-RESULTS.md.
+that. The `trace` entry (same `no-phys` DT plus `initcall_debug`) found it on the
+first run. `dellboot17.mp4` ends at
+
+```
+probe of hlos1_vote_mmnoc_mmu_tbu_hf0_gdsc with driver genpd_provider returned 0
+```
+
+inside `deferred_probe_initcall`. Those GDSCs are the multimedia-NoC SMMU
+translation buffer units — the display's path to memory, left on by firmware
+and claimed by nothing in this DT. `gdsc_init()` correctly marks them
+`stay_on`, but `of_genpd_sync_state()` clears `stay_on` and powers them off
+**without checking `pd_ignore_unused`**, which only ever guarded
+`genpd_power_off_unused()`. `no-clocks` survived because it was the one variant
+that kept GCC from registering GDSCs at all — it was never about clocks.
+
+`drivers/pmdomain/core.c` is patched to honour `pd_ignore_unused` in both
+sync_state paths. See BOOT-RESULTS.md.
 
 **Every entry now identifies itself.** GRUB echoes the variant id and DTB name
 and pauses three seconds before handing off; the kernel receives
