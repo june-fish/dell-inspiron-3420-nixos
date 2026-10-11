@@ -81,7 +81,9 @@ let
   ];
   grubConfig = pkgs.writeText "dell-fast-probe-grub.cfg" ''
     set timeout=10
-    set default=trace
+    # With the genpd pd_ignore_unused fix in place, no-phys is the clean A/B:
+    # identical to the dellboot14 blackout except for the kernel change.
+    set default=no-phys
     terminal_output console
     set gfxpayload=keep
 
