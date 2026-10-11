@@ -6,9 +6,9 @@ contains only the current kernel Image, two USB DTBs, the baseline DTB, GRUB,
 and a static BusyBox initramfs. It omits the 1.5 GiB NixOS installer store
 squashfs and never tries to mount a root disk. The initramfs prints a short
 USB status and holds in RAM. After `dellboot8.mp4`, the automatic default is
-**isolation (controller + SMMU + clocks disabled)** after `dellboot9.mp4`;
-the previous isolation stages, USB2 host and known-working minimal DT entries
-remain in GRUB.
+**isolation (controller + SMMU + USB2 PHYs disabled)** after `dellboot10`;
+the previous isolation stages (including no-clocks), USB2 host and known-working
+minimal DT entries remain in GRUB.
 
 **Kernel cache caveat:** `flake.nix` now snapshots only `linux/` for the kernel
 source, excluding `linux/.git`. DT/menu/initramfs/docs edits no longer change
@@ -34,5 +34,8 @@ interconnect, or another shared dependency. The next default entry also disables
 the apps SMMU; with the USB wrapper disabled, no USB DMA-capable device can probe.
 `dellboot9.mp4` shows the controller+SMMU-disabled test still blacking out.
 The next default entry additionally disables GCC and RPMh RSC provider nodes.
-This is not a usable USB configuration; compare the earlier isolation entries
-and keep the known-working baseline entry available.
+`dellboot10.jpg` confirms the no-clocks entry reaches `/init` and holds in RAM.
+For the next A/B test, the automatic entry enables GCC/RPMh again but disables
+both SNPS USB2 PHY nodes; the controller and SMMU remain disabled. This is not
+a usable USB configuration. Compare the previous no-clocks entry and keep the
+known-working baseline entry available.

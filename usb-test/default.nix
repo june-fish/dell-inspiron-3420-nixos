@@ -31,4 +31,10 @@ pkgs.runCommand "dell-usb-test-dtb" {
   fdtput -t s $out/sc8180xp-dell-no-clocks.dtb /soc/clock-controller@100000 status disabled
   fdtput -t s $out/sc8180xp-dell-no-clocks.dtb /soc/rsc@18200000 status disabled
   python3 ${./check-dtb.py} $out/sc8180xp-dell-no-clocks.dtb ${./IORT.dat} no-clocks
+  # Same as no-smmu, but prevent the unused USB2 PHY drivers from touching
+  # shared clocks/resets. GCC and RPMh remain enabled for an A/B comparison.
+  cp $out/sc8180xp-dell-no-smmu.dtb $out/sc8180xp-dell-no-phys.dtb
+  fdtput -t s $out/sc8180xp-dell-no-phys.dtb /soc/phy@88e4000 status disabled
+  fdtput -t s $out/sc8180xp-dell-no-phys.dtb /soc/phy@88e5000 status disabled
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-phys.dtb ${./IORT.dat} no-phys
 ''
