@@ -25,8 +25,9 @@ let
   stallParams = "watchdog_thresh=5 rcupdate.rcu_cpu_stall_timeout=10 hung_task_timeout_secs=20";
   # dellboot13 lost the panel before userspace, which makes the console useless
   # as evidence. Ask the initramfs to power the machine down after holding, so
-  # "it switched itself off" reports success with no display at all.
-  liveParams = "dell.poweroff=45";
+  # "it switched itself off" reports success with no display at all. Keep the
+  # hold short: dellboot14 ended before a 45 s power-off could have shown up.
+  liveParams = "dell.poweroff=20";
   # Which DT actually booted has been ambiguous in several recordings. Name the
   # variant in GRUB before handing off, and pass it as dell.probe=<id> so the
   # initramfs banner can repeat it. The kernel ignores dell.probe.
@@ -52,6 +53,12 @@ let
       dtb = "sc8180xp-dell-no-phys.dtb"; }
     { id = "hsphy0"; title = "Dell fast: isolation (HS PHY0 only, no controller/SMMU)";
       dtb = "sc8180xp-dell-hsphy0.dtb"; }
+    # dellboot14 ruled the HS PHYs out. These two split what no-clocks really
+    # suppressed: every interconnect provider, and GCC.
+    { id = "no-icc"; title = "Dell fast: isolation (no interconnect providers)";
+      dtb = "sc8180xp-dell-no-icc.dtb"; }
+    { id = "rpmh-only"; title = "Dell fast: isolation (RPMh only, no GCC)";
+      dtb = "sc8180xp-dell-rpmh-only.dtb"; }
     { id = "usb"; title = "Dell fast: USB2 host";
       dtb = "sc8180xp-dell-usb.dtb";
       extra = "arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 dell.usbtest=1"; }
@@ -64,7 +71,7 @@ let
   ];
   grubConfig = pkgs.writeText "dell-fast-probe-grub.cfg" ''
     set timeout=10
-    set default=no-phys
+    set default=no-icc
     terminal_output console
     set gfxpayload=keep
 

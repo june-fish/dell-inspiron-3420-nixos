@@ -42,4 +42,28 @@ pkgs.runCommand "dell-usb-test-dtb" {
   cp $out/sc8180xp-dell-no-phys.dtb $out/sc8180xp-dell-hsphy0.dtb
   fdtput -t s $out/sc8180xp-dell-hsphy0.dtb /soc/phy@88e4000 status okay
   python3 ${./check-dtb.py} $out/sc8180xp-dell-hsphy0.dtb ${./IORT.dat} hsphy0
+  # dellboot14 showed no-phys still blacking out, so neither HS PHY is the
+  # cause. What no-clocks (which survived) really suppressed was every consumer
+  # of GCC/RPMh -- including the interconnect providers, which all need
+  # apps_bcm_voter under the RSC. When the last provider probes,
+  # icc_sync_state() zeroes every node's init_avg/init_peak and re-applies the
+  # aggregate, dropping the boot-time NoC bandwidth votes. Nothing in this DT
+  # describes the display, so no driver re-requests the firmware's scanout
+  # bandwidth. Disable every interconnect provider: for_each_available_child_of_node()
+  # skips disabled nodes, so providers_count falls to zero and sync never runs.
+  # This is an isolation test, not a usable configuration.
+  cp $out/sc8180xp-dell-no-phys.dtb $out/sc8180xp-dell-no-icc.dtb
+  for node in /interconnect-mc-virt /interconnect-camnoc-virt /interconnect-qup-virt \
+              /soc/interconnect@1500000 /soc/interconnect@1620000 /soc/interconnect@16e0000 \
+              /soc/interconnect@1700000 /soc/interconnect@1720000 /soc/interconnect@1740000 \
+              /soc/interconnect@9680000; do
+    fdtput -t s $out/sc8180xp-dell-no-icc.dtb "$node" status disabled
+  done
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-icc.dtb ${./IORT.dat} no-icc
+  # The other half of the GCC/RPMh split. GCC needs rpmhcc CXO and the
+  # rpmhpd CX power domain, so RPMh cannot be disabled on its own; only the
+  # reverse split is expressible. Keep the RSC, drop GCC.
+  cp $out/sc8180xp-dell-no-phys.dtb $out/sc8180xp-dell-rpmh-only.dtb
+  fdtput -t s $out/sc8180xp-dell-rpmh-only.dtb /soc/clock-controller@100000 status disabled
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-rpmh-only.dtb ${./IORT.dat} rpmh-only
 ''

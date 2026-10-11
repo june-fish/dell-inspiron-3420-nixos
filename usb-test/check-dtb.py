@@ -5,8 +5,19 @@ import struct
 import subprocess
 import sys
 
-if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in ('no-controller', 'no-smmu', 'no-clocks', 'no-phys', 'hsphy0')):
-    sys.exit('usage: check-dtb.py DTB IORT.dat [no-controller|no-smmu|no-clocks|no-phys|hsphy0]')
+VARIANTS = ('no-controller', 'no-smmu', 'no-clocks', 'no-phys', 'hsphy0',
+            'no-icc', 'rpmh-only')
+# Everything below no-controller in the derivation chain keeps the SMMU off.
+NO_SMMU = ('no-smmu', 'no-clocks', 'no-phys', 'hsphy0', 'no-icc', 'rpmh-only')
+# Derived from no-phys, so both HS PHYs stay disabled.
+NO_PHYS = ('no-phys', 'no-icc', 'rpmh-only')
+ICC_PROVIDERS = ('/interconnect-mc-virt', '/interconnect-camnoc-virt',
+                 '/interconnect-qup-virt', '/soc/interconnect@1500000',
+                 '/soc/interconnect@1620000', '/soc/interconnect@16e0000',
+                 '/soc/interconnect@1700000', '/soc/interconnect@1720000',
+                 '/soc/interconnect@1740000', '/soc/interconnect@9680000')
+if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in VARIANTS):
+    sys.exit('usage: check-dtb.py DTB IORT.dat [' + '|'.join(VARIANTS) + ']')
 blob, iort = sys.argv[1:3]
 variant = sys.argv[3] if len(sys.argv) == 4 else 'usb'
 no_controller = variant != 'usb'
@@ -35,7 +46,7 @@ irq_pairs = [struct.unpack_from('<II', b, s + global_offset)]
 irq_pairs += [struct.unpack_from('<II', b, s + offset + 8 * n) for n in range(count)]
 expected = [v for irq, flags in irq_pairs for v in (0, irq - 32, 1 if flags & 1 else 4)]
 assert cells(smmu, 'interrupts') == expected
-if variant in ('no-smmu', 'no-clocks', 'no-phys', 'hsphy0'):
+if variant in NO_SMMU:
     assert text(smmu, 'status') == 'disabled'
 else:
     # An absent status means enabled; the extracted upstream node omits it.
@@ -53,7 +64,16 @@ wrapper_reg = cells(usb, 'reg')
 assert core_reg[1] + core_reg[3] <= wrapper_reg[1], 'Core overlaps QSCRATCH'
 assert text(usb, 'status') == ('disabled' if no_controller else 'okay')
 for provider in ('/soc/clock-controller@100000', '/soc/rsc@18200000'):
-    if variant == 'no-clocks':
+    gcc_only = provider.endswith('clock-controller@100000')
+    if variant == 'no-clocks' or (variant == 'rpmh-only' and gcc_only):
+        assert text(provider, 'status') == 'disabled'
+    else:
+        assert subprocess.run(['fdtget', '-t', 's', blob, provider, 'status'],
+                              capture_output=True).returncode != 0
+# icc_sync_state() drops the firmware's boot-time NoC bandwidth once every
+# provider has synced, and nothing here re-requests the display's share.
+for provider in ICC_PROVIDERS:
+    if variant == 'no-icc':
         assert text(provider, 'status') == 'disabled'
     else:
         assert subprocess.run(['fdtget', '-t', 's', blob, provider, 'status'],
@@ -73,7 +93,7 @@ for suffix, rail, voltage in [('0', 'ldo12', 1800000), ('1', 'ldo3', 1200000),
     assert cells(node, 'regulator-min-microvolt') == [voltage]
     assert cells(node, 'regulator-max-microvolt') == [voltage]
 for addr in ('88e4000', '88e5000'):
-    disabled = variant == 'no-phys' or (variant == 'hsphy0' and addr == '88e5000')
+    disabled = variant in NO_PHYS or (variant == 'hsphy0' and addr == '88e5000')
     assert text('/soc/phy@' + addr, 'status') == ('disabled' if disabled else 'okay')
 for addr in ('88eb000', '88ec000'):
     assert text('/soc/phy@' + addr, 'status') == 'disabled'

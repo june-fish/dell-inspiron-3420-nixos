@@ -5,8 +5,8 @@ FAT USB image**, not an ISO. The output is `result-fast` itself (`.img`); it
 contains only the current kernel Image, two USB DTBs, the baseline DTB, GRUB,
 and a static BusyBox initramfs. It omits the 1.5 GiB NixOS installer store
 squashfs and never tries to mount a root disk. The initramfs prints a short
-USB status and holds in RAM. The automatic default is **isolation (controller
-+ SMMU + PHYs disabled)**, the control for dellboot13; the previous isolation stages (no-controller,
+USB status and holds in RAM. The automatic default is **isolation (no
+interconnect providers)**, the test for the sync_state hypothesis; the previous isolation stages (no-controller,
 no-SMMU, no-clocks and no-PHY), the USB2 host entry and the known-working
 minimal DT entry all remain selectable in GRUB.
 
@@ -45,11 +45,17 @@ Compare with the previous no-PHY entry and keep the baseline available.
 `run_init_process()` with the panel still lit, but **which DT variant it booted
 is unknown**: the recording starts after GRUB and the isolation entries shared
 one command line. `dellboot13.mp4` is the first run with a confirmed variant
-(the GRUB menu is on camera, `hsphy0` highlighted) and it **blacks out** at
-about kernel time 5.8 s. Because the DWC3 controller is disabled in that DT,
-the PHY driver's `qcom_snps_hsphy_init()` never runs, so the PHY node is an
-unlikely cause; the untested control is `no-phys`, now the GRUB default. See
-BOOT-RESULTS.md.
+(the GRUB menu is on camera, `hsphy0` highlighted) and it **blacks out**.
+`dellboot14.mp4` ran the missing control, `no-phys`, and that **blacks out
+too**, so neither HS PHY is the cause.
+
+What the surviving `no-clocks` variant really suppressed was every interconnect
+provider: they all vote through `&apps_bcm_voter` under `rsc@18200000`. Once
+the last provider syncs, `icc_sync_state()` zeroes each node's
+`init_avg`/`init_peak` and re-applies the aggregate, dropping the firmware's
+boot-time NoC bandwidth — and nothing in this DT describes the display, so no
+driver re-requests it. The default entry is now `no-icc`, which disables all
+ten providers; `rpmh-only` splits the remainder. See BOOT-RESULTS.md.
 
 **Every entry now identifies itself.** GRUB echoes the variant id and DTB name
 and pauses three seconds before handing off; the kernel receives
@@ -62,7 +68,7 @@ minimal command line on purpose, as the known-good anchor.
 
 **Blackouts leave no console.** Once the panel dies there is nothing left to
 print to and this board has no serial, so probe entries pass
-`dell.poweroff=45`: the initramfs holds 45 seconds, then powers the machine
+`dell.poweroff=20`: the initramfs holds 20 seconds, then powers the machine
 off. A machine that switches itself off reached userspace even if the screen
 went dark on the way. The `baseline` entry keeps its manual hold.
 
