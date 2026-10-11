@@ -37,4 +37,9 @@ pkgs.runCommand "dell-usb-test-dtb" {
   fdtput -t s $out/sc8180xp-dell-no-phys.dtb /soc/phy@88e4000 status disabled
   fdtput -t s $out/sc8180xp-dell-no-phys.dtb /soc/phy@88e5000 status disabled
   python3 ${./check-dtb.py} $out/sc8180xp-dell-no-phys.dtb ${./IORT.dat} no-phys
+  # Restore only MP0 HS PHY. With USB wrapper and SMMU disabled, no USB DMA
+  # can run; compare this directly against the two-disabled-PHY test.
+  cp $out/sc8180xp-dell-no-phys.dtb $out/sc8180xp-dell-hsphy0.dtb
+  fdtput -t s $out/sc8180xp-dell-hsphy0.dtb /soc/phy@88e4000 status okay
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-hsphy0.dtb ${./IORT.dat} hsphy0
 ''

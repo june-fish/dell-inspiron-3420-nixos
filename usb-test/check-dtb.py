@@ -5,8 +5,8 @@ import struct
 import subprocess
 import sys
 
-if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in ('no-controller', 'no-smmu', 'no-clocks', 'no-phys')):
-    sys.exit('usage: check-dtb.py DTB IORT.dat [no-controller|no-smmu|no-clocks|no-phys]')
+if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in ('no-controller', 'no-smmu', 'no-clocks', 'no-phys', 'hsphy0')):
+    sys.exit('usage: check-dtb.py DTB IORT.dat [no-controller|no-smmu|no-clocks|no-phys|hsphy0]')
 blob, iort = sys.argv[1:3]
 variant = sys.argv[3] if len(sys.argv) == 4 else 'usb'
 no_controller = variant != 'usb'
@@ -35,7 +35,7 @@ irq_pairs = [struct.unpack_from('<II', b, s + global_offset)]
 irq_pairs += [struct.unpack_from('<II', b, s + offset + 8 * n) for n in range(count)]
 expected = [v for irq, flags in irq_pairs for v in (0, irq - 32, 1 if flags & 1 else 4)]
 assert cells(smmu, 'interrupts') == expected
-if variant in ('no-smmu', 'no-clocks', 'no-phys'):
+if variant in ('no-smmu', 'no-clocks', 'no-phys', 'hsphy0'):
     assert text(smmu, 'status') == 'disabled'
 else:
     # An absent status means enabled; the extracted upstream node omits it.
@@ -73,7 +73,8 @@ for suffix, rail, voltage in [('0', 'ldo12', 1800000), ('1', 'ldo3', 1200000),
     assert cells(node, 'regulator-min-microvolt') == [voltage]
     assert cells(node, 'regulator-max-microvolt') == [voltage]
 for addr in ('88e4000', '88e5000'):
-    assert text('/soc/phy@' + addr, 'status') == ('disabled' if variant == 'no-phys' else 'okay')
+    disabled = variant == 'no-phys' or (variant == 'hsphy0' and addr == '88e5000')
+    assert text('/soc/phy@' + addr, 'status') == ('disabled' if disabled else 'okay')
 for addr in ('88eb000', '88ec000'):
     assert text('/soc/phy@' + addr, 'status') == 'disabled'
 
