@@ -40,10 +40,18 @@
           })
         ];
       };
+      # A path: flake snapshots the whole working tree. Its relative linux
+      # input otherwise changes whenever docs/DTBs/menus change, invalidating
+      # a multi-hour kernel build. Snapshot *only* the Linux checkout instead.
+      kernelSource = builtins.path {
+        path = ./linux;
+        name = "dell-linux-source";
+        filter = path: type: !(pkgs.lib.hasInfix "/.git" (toString path));
+      };
       customKernel = pkgs.linuxPackagesFor (
         pkgs.linux_latest.override {
           argsOverride = {
-            src = dell-kernel;
+            src = kernelSource;
             version = "7.3.0-rc6";
             modDirVersion = "7.3.0-rc6";
             stdenv = pkgs.ccacheStdenv;
@@ -160,7 +168,7 @@
       };
       nixosConfigurations.iso = nixpkgs.lib.nixosSystem {
         system = "aarch64-linux";
-        specialArgs = { inherit pkgs; kernelSource = dell-kernel; };
+        specialArgs = { inherit pkgs kernelSource; };
         modules = [
           (
             {

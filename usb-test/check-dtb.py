@@ -5,10 +5,11 @@ import struct
 import subprocess
 import sys
 
-if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] != 'no-controller'):
-    sys.exit('usage: check-dtb.py DTB IORT.dat [no-controller]')
+if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in ('no-controller', 'no-smmu')):
+    sys.exit('usage: check-dtb.py DTB IORT.dat [no-controller|no-smmu]')
 blob, iort = sys.argv[1:3]
-no_controller = len(sys.argv) == 4
+variant = sys.argv[3] if len(sys.argv) == 4 else 'usb'
+no_controller = variant != 'usb'
 b = pathlib.Path(iort).read_bytes()
 
 
@@ -34,6 +35,12 @@ irq_pairs = [struct.unpack_from('<II', b, s + global_offset)]
 irq_pairs += [struct.unpack_from('<II', b, s + offset + 8 * n) for n in range(count)]
 expected = [v for irq, flags in irq_pairs for v in (0, irq - 32, 1 if flags & 1 else 4)]
 assert cells(smmu, 'interrupts') == expected
+if variant == 'no-smmu':
+    assert text(smmu, 'status') == 'disabled'
+else:
+    # An absent status means enabled; the extracted upstream node omits it.
+    assert subprocess.run(['fdtget', '-t', 's', blob, smmu, 'status'],
+                          capture_output=True).returncode != 0
 assert cells(core, 'iommus') == cells(smmu, 'phandle') + [0x60, 0]
 assert cells(core, 'interrupts') == [0, 0x2ae - 32, 4]
 assert cells(core, 'reg') == [0, 0xa400000, 0, 0x10000]
@@ -74,4 +81,4 @@ assert ints[8:] == [pdc, 59, 1, pdc, 46, 1, pdc, 71, 1, pdc, 68, 1,
                     pdc, 7, 4, pdc, 30, 4]
 assert cells('/soc/interrupt-controller@b220000', 'qcom,pdc-ranges')[:3] == [0, 480, 94]
 print('PASS: USB2-only resources, HS PHYs, supplies, IORT SMMU IRQs/SID and baseline timer/GIC'
-      + (' (controller disabled).' if no_controller else '.'))
+      + (f' ({variant}).' if no_controller else '.'))

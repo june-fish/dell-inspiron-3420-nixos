@@ -20,4 +20,9 @@ pkgs.runCommand "dell-usb-test-dtb" {
   test "$(fdtget -t s $out/sc8180xp-dell-no-controller.dtb /soc/usb@a4f8800 status)" = disabled
   test "$(fdtget -t s $out/sc8180xp-dell-usb.dtb /soc/usb@a4f8800 status)" = okay
   python3 ${./check-dtb.py} $out/sc8180xp-dell-no-controller.dtb ${./IORT.dat} no-controller
+  # Isolate the shared SMMU. Keep the USB wrapper disabled, so no DMA-capable
+  # USB device can start without IOMMU translation in this diagnostic variant.
+  cp $out/sc8180xp-dell-no-controller.dtb $out/sc8180xp-dell-no-smmu.dtb
+  fdtput -t s $out/sc8180xp-dell-no-smmu.dtb /soc/iommu@15000000 status disabled
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-smmu.dtb ${./IORT.dat} no-smmu
 ''

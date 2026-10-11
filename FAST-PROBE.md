@@ -5,13 +5,16 @@ FAT USB image**, not an ISO. The output is `result-fast` itself (`.img`); it
 contains only the current kernel Image, two USB DTBs, the baseline DTB, GRUB,
 and a static BusyBox initramfs. It omits the 1.5 GiB NixOS installer store
 squashfs and never tries to mount a root disk. The initramfs prints a short
-USB status and holds in RAM. The default GRUB entry is **isolation (controller
-disabled)**, followed by USB2 host and known-working minimal DT entries.
+USB status and holds in RAM. After `dellboot8.mp4`, the automatic default is
+**isolation (controller + SMMU disabled)**; the previous controller-only
+isolation, USB2 host and known-working minimal DT entries remain in GRUB.
 
-**First build caveat:** the kernel is still taken from the local Linux source;
-if that source commit or kernel configuration changed, Nix must build the full
-kernel once (including modules). Subsequent DT/menu/initramfs-only edits reuse
-that cached kernel. This does not speed up kernel source/config changes.
+**Kernel cache caveat:** `flake.nix` now snapshots only `linux/` for the kernel
+source, excluding `linux/.git`. DT/menu/initramfs/docs edits no longer change
+the kernel derivation; this was verified by comparing its `.drv` path across a
+DT edit. This change gives the kernel a **new Nix store identity**, so it may
+need one more kernel build before subsequent iterations become fast. Actual
+changes to `linux/` source or kernel config still trigger a kernel rebuild.
 
 This is a *whole-device* FAT image with no partition table. UEFI superfloppy
 boot support varies; if the Dell firmware does not offer it in the boot menu,
@@ -23,6 +26,9 @@ logs survive power-off.
 
 `dellboot7.mp4` still blacks out during early initialization with the DWC3
 wrapper disabled. Consequently xHCI probe is not necessary for display loss.
+`dellboot8.mp4` confirms the 89 MiB fast image boots GRUB and enters Linux,
+but it also blacks out before reaching initramfs with the controller disabled.
 This does not establish whether the remaining cause is SMMU, clocks, power,
-interconnect, or another shared dependency. Use the fast isolation entry for
-further A/B tests and keep the known-working baseline available.
+interconnect, or another shared dependency. The next default entry also disables
+the apps SMMU; with the USB wrapper disabled, no USB DMA-capable device can probe.
+Keep the known-working baseline entry available for comparison.

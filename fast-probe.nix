@@ -15,13 +15,18 @@ let
   '';
   grubConfig = pkgs.writeText "dell-fast-probe-grub.cfg" ''
     set timeout=5
-    set default=isolation
+    set default=no-smmu
     terminal_output console
     set gfxpayload=keep
 
     menuentry 'Dell fast: isolation (controller disabled)' --id isolation {
       linux /boot/Image earlycon=efifb console=tty0 keep_bootcon ignore_loglevel log_buf_len=8M panic=0 clk_ignore_unused pd_ignore_unused cpuidle.off=1 acpi=off arm-smmu.disable_bypass=0
       devicetree /boot/dtb/sc8180xp-dell-no-controller.dtb
+      initrd /boot/initrd.gz
+    }
+    menuentry 'Dell fast: isolation (controller + SMMU disabled)' --id no-smmu {
+      linux /boot/Image earlycon=efifb console=tty0 keep_bootcon ignore_loglevel log_buf_len=8M panic=0 clk_ignore_unused pd_ignore_unused cpuidle.off=1 acpi=off
+      devicetree /boot/dtb/sc8180xp-dell-no-smmu.dtb
       initrd /boot/initrd.gz
     }
     menuentry 'Dell fast: USB2 host' {
@@ -47,7 +52,7 @@ let
     touch efi/EFI/dell-boot-probe
     cp ${kernel}/Image efi/boot/Image
     cp ${baselineDtb}/qcom/sc8180xp-dell-inspiron-14-3420.dtb efi/boot/dtb/
-    cp ${usbDtbs}/sc8180xp-dell-usb.dtb ${usbDtbs}/sc8180xp-dell-no-controller.dtb efi/boot/dtb/
+    cp ${usbDtbs}/sc8180xp-dell-usb.dtb ${usbDtbs}/sc8180xp-dell-no-controller.dtb ${usbDtbs}/sc8180xp-dell-no-smmu.dtb efi/boot/dtb/
     cp ${initrd} efi/boot/initrd.gz
     # Raw removable-media FAT filesystem, no partition table. Some firmware
     # only boots partitioned disks: keep the original ISO as a fallback.
