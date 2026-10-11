@@ -47,7 +47,7 @@ let
     touch efi/EFI/dell-boot-probe
     cp ${kernel}/Image efi/boot/Image
     cp ${baselineDtb}/qcom/sc8180xp-dell-inspiron-14-3420.dtb efi/boot/dtb/
-    cp ${usbDtbs}/sc8180xp-dell-{usb,no-controller}.dtb efi/boot/dtb/
+    cp ${usbDtbs}/sc8180xp-dell-usb.dtb ${usbDtbs}/sc8180xp-dell-no-controller.dtb efi/boot/dtb/
     cp ${initrd} efi/boot/initrd.gz
     # Raw removable-media FAT filesystem, no partition table. Some firmware
     # only boots partitioned disks: keep the original ISO as a fallback.
