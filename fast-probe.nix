@@ -1,5 +1,5 @@
 # Small raw FAT/UEFI USB image. No NixOS root filesystem or installer closure.
-{ pkgs, kernel, baselineDtb, usbDtbs, grubEfi }:
+{ pkgs, lib ? pkgs.lib, kernel, baselineDtb, usbDtbs, grubEfi }:
 let
   initrd = pkgs.runCommand "dell-fast-probe-initrd" {
     nativeBuildInputs = with pkgs.buildPackages; [ cpio gzip ];
@@ -8,53 +8,62 @@ let
     cp ${pkgs.pkgsStatic.busybox}/bin/busybox tree/bin/busybox
     cp ${./fast-probe-init} tree/init
     chmod 755 tree/init tree/bin/busybox
-    for cmd in sh mount mkdir cat echo sleep dmesg tail; do
+    for cmd in sh mount mkdir cat echo sleep dmesg tail basename; do
       ln -s busybox tree/bin/$cmd
     done
     ( cd tree && find . -print0 | cpio --null -o -H newc 2>/dev/null ) | gzip -n -1 > $out
   '';
+  # Shared bring-up arguments. Every probe entry uses the same cmdline so a
+  # difference in behaviour can only come from the device tree.
+  baseParams = "earlycon=efifb console=tty0 keep_bootcon ignore_loglevel log_buf_len=8M panic=0 clk_ignore_unused pd_ignore_unused cpuidle.off=1 acpi=off";
+  # dellboot12 froze silently between free_initmem() and run_init_process():
+  # the last console line was "Freeing unused kernel memory" and the
+  # unconditional "Run /init as init process" never appeared. These detectors
+  # are already compiled into this kernel (SOFTLOCKUP_DETECTOR, DETECT_HUNG_TASK,
+  # RCU_CPU_STALL_TIMEOUT), so shortening their thresholds turns that silent
+  # wedge into a backtrace naming the stuck CPU without a kernel rebuild.
+  stallParams = "watchdog_thresh=5 rcupdate.rcu_cpu_stall_timeout=10 hung_task_timeout_secs=20";
+  # Which DT actually booted has been ambiguous in several recordings. Name the
+  # variant in GRUB before handing off, and pass it as dell.probe=<id> so the
+  # initramfs banner can repeat it. The kernel ignores dell.probe.
+  entry = { id, title, dtb, extra ? "", params ? baseParams }: ''
+    menuentry '${title}' --id ${id} {
+      echo 'Dell fast probe variant: ${id}'
+      echo 'Device tree: ${dtb}'
+      sleep --verbose --interruptible 3
+      linux /boot/Image ${params} ${stallParams} dell.probe=${id}${lib.optionalString (extra != "") " ${extra}"}
+      devicetree /boot/dtb/${dtb}
+      initrd /boot/initrd.gz
+    }
+  '';
+  baselineDtbName = "sc8180xp-dell-inspiron-14-3420.dtb";
+  entries = [
+    { id = "isolation"; title = "Dell fast: isolation (controller disabled)";
+      dtb = "sc8180xp-dell-no-controller.dtb"; extra = "arm-smmu.disable_bypass=0"; }
+    { id = "no-smmu"; title = "Dell fast: isolation (controller + SMMU disabled)";
+      dtb = "sc8180xp-dell-no-smmu.dtb"; }
+    { id = "no-clocks"; title = "Dell fast: isolation (controller + SMMU + clocks disabled)";
+      dtb = "sc8180xp-dell-no-clocks.dtb"; }
+    { id = "no-phys"; title = "Dell fast: isolation (controller + SMMU + PHYs disabled)";
+      dtb = "sc8180xp-dell-no-phys.dtb"; }
+    { id = "hsphy0"; title = "Dell fast: isolation (HS PHY0 only, no controller/SMMU)";
+      dtb = "sc8180xp-dell-hsphy0.dtb"; }
+    { id = "usb"; title = "Dell fast: USB2 host";
+      dtb = "sc8180xp-dell-usb.dtb";
+      extra = "arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 dell.usbtest=1"; }
+    # The anchor: if this stops booting, the problem is not in a USB DT.
+    # Keep its original minimal cmdline rather than the shared probe one.
+    { id = "baseline"; title = "Dell fast: known-working minimal DT";
+      dtb = baselineDtbName;
+      params = "earlycon=efifb console=tty0 keep_bootcon ignore_loglevel log_buf_len=8M panic=0 acpi=off"; }
+  ];
   grubConfig = pkgs.writeText "dell-fast-probe-grub.cfg" ''
-    set timeout=5
+    set timeout=10
     set default=hsphy0
     terminal_output console
     set gfxpayload=keep
 
-    menuentry 'Dell fast: isolation (controller disabled)' --id isolation {
-      linux /boot/Image earlycon=efifb console=tty0 keep_bootcon ignore_loglevel log_buf_len=8M panic=0 clk_ignore_unused pd_ignore_unused cpuidle.off=1 acpi=off arm-smmu.disable_bypass=0
-      devicetree /boot/dtb/sc8180xp-dell-no-controller.dtb
-      initrd /boot/initrd.gz
-    }
-    menuentry 'Dell fast: isolation (controller + SMMU disabled)' --id no-smmu {
-      linux /boot/Image earlycon=efifb console=tty0 keep_bootcon ignore_loglevel log_buf_len=8M panic=0 clk_ignore_unused pd_ignore_unused cpuidle.off=1 acpi=off
-      devicetree /boot/dtb/sc8180xp-dell-no-smmu.dtb
-      initrd /boot/initrd.gz
-    }
-    menuentry 'Dell fast: isolation (controller + SMMU + clocks disabled)' --id no-clocks {
-      linux /boot/Image earlycon=efifb console=tty0 keep_bootcon ignore_loglevel log_buf_len=8M panic=0 clk_ignore_unused pd_ignore_unused cpuidle.off=1 acpi=off
-      devicetree /boot/dtb/sc8180xp-dell-no-clocks.dtb
-      initrd /boot/initrd.gz
-    }
-    menuentry 'Dell fast: isolation (controller + SMMU + PHYs disabled)' --id no-phys {
-      linux /boot/Image earlycon=efifb console=tty0 keep_bootcon ignore_loglevel log_buf_len=8M panic=0 clk_ignore_unused pd_ignore_unused cpuidle.off=1 acpi=off
-      devicetree /boot/dtb/sc8180xp-dell-no-phys.dtb
-      initrd /boot/initrd.gz
-    }
-    menuentry 'Dell fast: isolation (HS PHY0 only, no controller/SMMU)' --id hsphy0 {
-      linux /boot/Image earlycon=efifb console=tty0 keep_bootcon ignore_loglevel log_buf_len=8M panic=0 clk_ignore_unused pd_ignore_unused cpuidle.off=1 acpi=off
-      devicetree /boot/dtb/sc8180xp-dell-hsphy0.dtb
-      initrd /boot/initrd.gz
-    }
-    menuentry 'Dell fast: USB2 host' {
-      linux /boot/Image earlycon=efifb console=tty0 keep_bootcon ignore_loglevel log_buf_len=8M panic=0 clk_ignore_unused pd_ignore_unused cpuidle.off=1 acpi=off arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 dell.usbtest=1
-      devicetree /boot/dtb/sc8180xp-dell-usb.dtb
-      initrd /boot/initrd.gz
-    }
-    menuentry 'Dell fast: known-working minimal DT' {
-      linux /boot/Image earlycon=efifb console=tty0 keep_bootcon ignore_loglevel log_buf_len=8M panic=0 acpi=off
-      devicetree /boot/dtb/sc8180xp-dell-inspiron-14-3420.dtb
-      initrd /boot/initrd.gz
-    }
-  '';
+${lib.concatMapStrings entry entries}  '';
   # Reuse the GRUB EFI binary from the full ISO, but give it a self-contained
   # FAT filesystem and a menu with short paths (no NixOS store closure).
   image = pkgs.runCommand "dell-fast-probe-usb.img" {
@@ -66,8 +75,10 @@ let
     grub-script-check efi/EFI/BOOT/grub.cfg
     touch efi/EFI/dell-boot-probe
     cp ${kernel}/Image efi/boot/Image
-    cp ${baselineDtb}/qcom/sc8180xp-dell-inspiron-14-3420.dtb efi/boot/dtb/
-    cp ${usbDtbs}/sc8180xp-dell-usb.dtb ${usbDtbs}/sc8180xp-dell-no-controller.dtb ${usbDtbs}/sc8180xp-dell-no-smmu.dtb ${usbDtbs}/sc8180xp-dell-no-clocks.dtb ${usbDtbs}/sc8180xp-dell-no-phys.dtb ${usbDtbs}/sc8180xp-dell-hsphy0.dtb efi/boot/dtb/
+    cp ${baselineDtb}/qcom/${baselineDtbName} efi/boot/dtb/
+    # Copy exactly the DTBs the menu references, so a new entry cannot
+    # ship a menu line pointing at a file that is not on the image.
+    cp ${lib.concatMapStringsSep " " (e: "${usbDtbs}/${e.dtb}") (lib.filter (e: e.dtb != baselineDtbName) entries)} efi/boot/dtb/
     cp ${initrd} efi/boot/initrd.gz
     # Raw removable-media FAT filesystem, no partition table. Some firmware
     # only boots partitioned disks: keep the original ISO as a fallback.

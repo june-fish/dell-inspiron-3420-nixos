@@ -5,10 +5,10 @@ FAT USB image**, not an ISO. The output is `result-fast` itself (`.img`); it
 contains only the current kernel Image, two USB DTBs, the baseline DTB, GRUB,
 and a static BusyBox initramfs. It omits the 1.5 GiB NixOS installer store
 squashfs and never tries to mount a root disk. The initramfs prints a short
-USB status and holds in RAM. After `dellboot8.mp4`, the automatic default is
-**isolation (HS PHY0 only, no USB controller/SMMU)** after `dellboot11`;
-the previous isolation stages (including no-clocks and no-PHY), USB2 host and
-known-working minimal DT entries remain in GRUB.
+USB status and holds in RAM. The automatic default is **isolation (HS PHY0
+only, no USB controller/SMMU)**; the previous isolation stages (no-controller,
+no-SMMU, no-clocks and no-PHY), the USB2 host entry and the known-working
+minimal DT entry all remain selectable in GRUB.
 
 **Kernel cache caveat:** `flake.nix` now snapshots only `linux/` for the kernel
 source, excluding `linux/.git`. DT/menu/initramfs/docs edits no longer change
@@ -41,3 +41,24 @@ a usable USB configuration. `dellboot11.mp4` confirms this no-PHY entry also
 reaches the initramfs hold with GCC/RPMh enabled. The next test enables only
 MP0 HS PHY (MP1 stays disabled) while the USB controller and SMMU remain off.
 Compare with the previous no-PHY entry and keep the baseline available.
+`dellboot12.mp4` freezes silently between `free_initmem()` and
+`run_init_process()` with the panel still lit, but **which DT variant it booted
+is unknown**: the recording starts after GRUB and the isolation entries shared
+one command line. See BOOT-RESULTS.md.
+
+**Every entry now identifies itself.** GRUB echoes the variant id and DTB name
+and pauses three seconds before handing off; the kernel receives
+`dell.probe=<id>`; and the initramfs banner prints that id, the DT `model`, and
+the live `status` of the USB, SMMU, GCC, RPMh and both HS PHY nodes. Probe
+entries also pass `watchdog_thresh=5 rcupdate.rcu_cpu_stall_timeout=10
+hung_task_timeout_secs=20`, which needs no kernel rebuild because the relevant
+detectors are already compiled in. The `baseline` entry keeps its original
+minimal command line on purpose, as the known-good anchor.
+
+**Check the symlink before writing.** `result-fast` went stale once while newer
+images sat in the store, so a test ran an older menu than intended. Confirm the
+menu you expect is really on the image before writing it:
+
+```sh
+mtype -i "$(readlink -f result-fast)" ::/EFI/BOOT/grub.cfg | grep -E 'set default|--id'
+```

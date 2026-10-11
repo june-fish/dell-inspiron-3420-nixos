@@ -7,6 +7,27 @@ mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 exec </dev/tty0 >/dev/tty0 2>&1
 printf '\n=== DELL FAST PROBE INITRAMFS REACHED ===\n'
+# Several recordings were ambiguous about which menu entry had booted. Print
+# the identity of this boot first, from the DT itself rather than from the
+# menu, so a photograph of the screen is self-explanatory.
+variant=unknown
+for word in $(cat /proc/cmdline); do
+  case "$word" in dell.probe=*) variant="${word#dell.probe=}" ;; esac
+done
+printf 'PROBE VARIANT: %s\n' "$variant"
+dt=/proc/device-tree
+[ -d "$dt" ] || dt=/sys/firmware/devicetree/base
+printf 'DT model: '; cat "$dt/model" 2>/dev/null; echo
+printf 'DT node status:'
+for node in "$dt"/soc/usb@a4f8800 "$dt"/soc/iommu@15000000 \
+            "$dt"/soc/clock-controller@100000 "$dt"/soc/rsc@18200000 \
+            "$dt"/soc/phy@88e4000 "$dt"/soc/phy@88e5000; do
+  [ -d "$node" ] || continue
+  status=okay
+  [ -r "$node/status" ] && status=$(cat "$node/status")
+  printf ' %s=%s' "$(basename "$node")" "$status"
+done
+echo
 cat /proc/cmdline
 printf 'CPU online: '; cat /sys/devices/system/cpu/online
 case " $(cat /proc/cmdline) " in
