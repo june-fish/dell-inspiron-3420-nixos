@@ -59,11 +59,16 @@ let
       dtb = "sc8180xp-dell-no-icc.dtb"; }
     { id = "rpmh-only"; title = "Dell fast: isolation (RPMh only, no GCC)";
       dtb = "sc8180xp-dell-rpmh-only.dtb"; }
-    # dellboot15 ruled the interconnect out. rpmhpd's sync_state drops every
-    # unclaimed domain to corner 0 at the end of init, and pd_ignore_unused
-    # does not cover that path.
     { id = "no-rpmhpd"; title = "Dell fast: isolation (no RPMh power domains)";
       dtb = "sc8180xp-dell-no-rpmhpd.dtb"; }
+    # Two DT hypotheses died in a row (dellboot15, dellboot16), each costing a
+    # boot. Stop guessing which node to switch off and let the kernel name the
+    # culprit: initcall_debug prints "calling %pS" before every initcall and a
+    # probe line per device, at KERN_DEBUG, which ignore_loglevel lets through.
+    # The last "calling" with no matching "returned" is the one that killed the
+    # panel. Same no-phys DT as the confirmed blackout, one extra parameter.
+    { id = "trace"; title = "Dell fast: TRACE initcalls (no-phys DT)";
+      dtb = "sc8180xp-dell-no-phys.dtb"; extra = "initcall_debug"; }
     { id = "usb"; title = "Dell fast: USB2 host";
       dtb = "sc8180xp-dell-usb.dtb";
       extra = "arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 dell.usbtest=1"; }
@@ -76,7 +81,7 @@ let
   ];
   grubConfig = pkgs.writeText "dell-fast-probe-grub.cfg" ''
     set timeout=10
-    set default=no-rpmhpd
+    set default=trace
     terminal_output console
     set gfxpayload=keep
 

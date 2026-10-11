@@ -5,8 +5,8 @@ FAT USB image**, not an ISO. The output is `result-fast` itself (`.img`); it
 contains only the current kernel Image, two USB DTBs, the baseline DTB, GRUB,
 and a static BusyBox initramfs. It omits the 1.5 GiB NixOS installer store
 squashfs and never tries to mount a root disk. The initramfs prints a short
-USB status and holds in RAM. The automatic default is **isolation (no RPMh
-power domains)**, the test for the rpmhpd sync_state hypothesis; the previous isolation stages (no-controller,
+USB status and holds in RAM. The automatic default is **TRACE initcalls**,
+which makes the kernel name the function that kills the panel; the previous isolation stages (no-controller,
 no-SMMU, no-clocks and no-PHY), the USB2 host entry and the known-working
 minimal DT entry all remain selectable in GRUB.
 
@@ -59,11 +59,15 @@ refuting it.
 
 Every surviving configuration so far has `rsc@18200000` absent or disabled and
 every failing one has it enabled, with PHYs, controller, SMMU and interconnect
-each eliminated. The remaining suspect inside that subtree is `rpmhpd`, which
-clamps every domain to its top corner until `rpmhpd_sync_state()` re-aggregates
-unclaimed domains down to corner 0 at the end of init — a path
-`pd_ignore_unused` does not cover. The default entry is now `no-rpmhpd`. See
-BOOT-RESULTS.md.
+each eliminated. `dellboot16.mp4` tested `no-rpmhpd` and **blacked out too**, so that is
+refuted as well.
+
+Controller, SMMU, both HS PHYs, all ten interconnect providers and the RPMh
+power domains have each now been switched off individually without saving the
+display. GCC has never been tested on its own; `rpmh-only` on the image does
+that. Rather than keep spending a boot per guess, the default entry is now
+`trace`: the same `no-phys` DT plus `initcall_debug`, so the last `calling %pS`
+line with no matching `returned` names the culprit. See BOOT-RESULTS.md.
 
 **Every entry now identifies itself.** GRUB echoes the variant id and DTB name
 and pauses three seconds before handing off; the kernel receives
