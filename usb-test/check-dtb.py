@@ -33,7 +33,14 @@ expected = [v for irq, flags in irq_pairs for v in (0, irq - 32, 1 if flags & 1 
 assert cells(smmu, 'interrupts') == expected
 assert cells(core, 'iommus') == cells(smmu, 'phandle') + [0x60, 0]
 assert cells(core, 'interrupts') == [0, 0x2ae - 32, 4]
-assert cells(core, 'reg') == [0, 0xa400000, 0, 0xcd00]
+assert cells(core, 'reg') == [0, 0xa400000, 0, 0x10000]
+# Regression for dellboot2: DWC31 Gen1 forcing reads LLUCTL per SS port.
+# The old 0xcd00 aperture maps no page containing offsets 0xd024/0xd0a4.
+core_reg = cells(core, 'reg')
+for port in range(2):
+    assert 0xd024 + port * 0x80 + 4 <= core_reg[3], 'LLUCTL outside MMIO window'
+wrapper_reg = cells(usb, 'reg')
+assert core_reg[1] + core_reg[3] <= wrapper_reg[1], 'Core overlaps QSCRATCH'
 assert text(usb, 'status') == 'okay'
 assert text(core, 'dr_mode') == 'host'
 assert text(core, 'phy-names') == 'usb2-0 usb3-0 usb2-1 usb3-1'

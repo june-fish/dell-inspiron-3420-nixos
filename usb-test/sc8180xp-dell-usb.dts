@@ -143,6 +143,13 @@
 };
 
 &usb_mp_dwc3 {
+	/* The upstream 0xcd00 window excludes DWC31 LLUCTL(0/1) at
+	 * 0xd024/0xd0a4, accessed when maximum-speed forces Gen1. With 4K
+	 * pages this faults in dwc3_core_init() (dellboot2.mp4).
+	 * Map 64 KiB, within USB2._CRS's 0xfffff-byte aperture and well
+	 * below the separately mapped QSCRATCH wrapper at 0x0a4f8800.
+	 */
+	reg = <0 0x0a400000 0 0x10000>;
 	/* USB2._CRS: INTID 0x2ae; IORT USB2 -> SMMU@15000000 SID 0x60. */
 	dr_mode = "host";
 	maximum-speed = "super-speed";

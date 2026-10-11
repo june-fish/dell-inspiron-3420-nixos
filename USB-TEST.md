@@ -36,10 +36,13 @@ The normal Git flake workflow needs all referenced new files tracked.
    This skips the probe and lets the normal initrd find the installation media.
    Boot media must be accessible on the newly enabled controller; USB-C is not.
 
-USB entries omit `keep_bootcon`, since EFI framebuffer console handoff worked
-in the earlier video. Their initramfs probe writes directly to `/dev/tty1` to
-avoid stage-1 log prefixes/escaped clear-screen codes. The baseline entry keeps
-its original behaviour in case the new drivers disrupt the framebuffer.
+The default USB diagnostic entry now retains `keep_bootcon`, as the short
+`dellboot3.mp4` recording blacked out after early messages without a visible
+panic. This is only an observability change: if USB initialization powers off
+the display, `keep_bootcon` cannot turn it back on. A separate USB entry without
+`keep_bootcon` is retained for comparison, but cannot be selected if the GRUB
+keyboard does not work. The initramfs probe writes directly to `/dev/tty1` for
+readability; the baseline entry keeps its known-working configuration.
 
 ## Scope and remaining firmware dependencies
 

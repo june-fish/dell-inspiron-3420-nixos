@@ -2,7 +2,9 @@
 { config, lib, pkgs, kernelSource, ... }:
 let
   usbDtb = import ./usb-test { inherit pkgs kernelSource; };
-  usbParams = lib.concatStringsSep " " (lib.filter (p: p != "keep_bootcon") config.boot.kernelParams);
+  # The USB DT can disrupt the firmware display. Retain the EFI early
+  # console through framebuffer handoff so we can see late boot failures.
+  usbParams = lib.concatStringsSep " " config.boot.kernelParams;
   dtbName = "sc8180xp-dell-inspiron-14-3420.dtb";
   dtb = "${config.hardware.deviceTree.package}/qcom/${dtbName}";
   kernel = "${config.boot.kernelPackages.kernel}/${config.system.boot.loader.kernelFile}";
@@ -30,6 +32,11 @@ let
     }
     menuentry 'Dell: EXPERIMENTAL USB-A host diagnostics' --id dell-usb-test {
       linux /boot/${kernel} init=${config.system.build.toplevel}/init ${usbParams} usbcore.autosuspend=-1 dell.usbtest=1
+      devicetree /boot/dtb/sc8180xp-dell-usb.dtb
+      initrd /boot/${initrd}
+    }
+    menuentry 'Dell: EXPERIMENTAL USB-A diagnostics (no keep_bootcon)' {
+      linux /boot/${kernel} init=${config.system.build.toplevel}/init ${lib.concatStringsSep " " (lib.filter (p: p != "keep_bootcon") config.boot.kernelParams)} usbcore.autosuspend=-1 dell.usbtest=1
       devicetree /boot/dtb/sc8180xp-dell-usb.dtb
       initrd /boot/${initrd}
     }
