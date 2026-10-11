@@ -16,8 +16,14 @@
     }:
     let
       pkgs = import nixpkgs {
-        crossSystem = "aarch64-linux";
-        localSystem = "x86_64-linux";
+        localSystem = {
+          system = "x86_64-linux";
+          config = "x86_64-unknown-linux-gnu";
+        };
+        crossSystem = {
+          system = "aarch64-linux";
+          config = "aarch64-unknown-linux-gnu";
+        };
         config = {
           allowUnfree = true;
           allowUnsupportedSystem = true;
@@ -41,6 +47,67 @@
             version = "7.3.0-rc6";
             modDirVersion = "7.3.0-rc6";
             stdenv = pkgs.ccacheStdenv;
+            structuredExtraConfig =
+              with pkgs.lib;
+              with kernel;
+              {
+                MODULE_COMPRESS = mkForce yes;
+                MODULE_COMPRESS_ZSTD = mkForce yes;
+                MODULE_COMPRESS_XZ = mkForce no;
+
+                # Early boot must not depend on a module or a GPU/clock driver.
+                EFI = yes;
+                EFI_STUB = yes;
+                EFI_ARMSTUB_DTB_LOADER = yes;
+                EFI_EARLYCON = yes;
+                ARM_GIC_V3 = yes;
+                ARM_ARCH_TIMER = yes;
+                ARM_PSCI_FW = yes;
+                BLK_DEV_INITRD = yes;
+                DEVTMPFS = yes;
+                PRINTK = yes;
+                TTY = yes;
+                VT = yes;
+                VT_CONSOLE = yes;
+                FRAMEBUFFER_CONSOLE = yes;
+                IKCONFIG = yes;
+                IKCONFIG_PROC = yes;
+
+                # Preserve the firmware GOP display. Avoid competing fb drivers.
+                DRM = yes;
+                DRM_MSM = module;
+                DRM_SIMPLEDRM = mkForce no;
+                SYSFB_SIMPLEFB = mkForce no;
+                FB = yes;
+                FB_EFI = yes;
+
+                # GPU/display drivers for unrelated platforms.
+                DRM_RADEON = mkForce no;
+                DRM_XE = mkForce no;
+                DRM_ETNAVIV = mkForce no;
+                DRM_EXYNOS = mkForce no;
+                DRM_LIMA = mkForce no;
+                DRM_PANFROST = mkForce no;
+                DRM_PANTHOR = mkForce no;
+                DRM_POWERVR = mkForce no;
+                DRM_V3D = mkForce no;
+                DRM_TEGRA = mkForce no;
+                DRM_MEDIATEK = mkForce no;
+                DRM_MESON = mkForce no;
+                DRM_RCAR_DU = mkForce no;
+                DRM_RZG2L_DU = mkForce no;
+                DRM_STM = mkForce no;
+                DRM_TIDSS = mkForce no;
+                DRM_ZYNQMP_DPSUB = mkForce no;
+                DRM_HISI_HIBMC = mkForce no;
+                DRM_HISI_KIRIN = mkForce no;
+                DRM_PL111 = mkForce no;
+                DRM_KOMEDA = mkForce no;
+                DRM_MALI_DISPLAY = mkForce no;
+                DRM_IMX_DCSS = mkForce no;
+                DRM_IMX_LCDIF = mkForce no;
+                DRM_MXSFB = mkForce no;
+              };
             preConfigure = ''
               export NIX_CFLAGS_COMPILE="$(echo "$NIX_CFLAGS_COMPILE" | sed -e "s/-frandom-seed=[^-]*//")"
             '';
@@ -49,7 +116,11 @@
       );
     in
     {
-      packages.x86_64-linux.default = self.nixosConfigurations.iso.config.system.build.isoImage;
+      packages.x86_64-linux = {
+        default = self.nixosConfigurations.iso.config.system.build.isoImage;
+        boot-probe-efi = self.nixosConfigurations.iso.config.system.build.dellProbeEfi;
+        boot-probe-grub-config = self.nixosConfigurations.iso.config.system.build.dellProbeGrubConfig;
+      };
       nixosConfigurations.iso = nixpkgs.lib.nixosSystem {
         system = "aarch64-linux";
         specialArgs = { inherit pkgs; };
@@ -61,12 +132,16 @@
               ...
             }:
             {
-              nixpkgs.config.allowUnsupportedSystem = true;
-              nixpkgs.hostPlatform.system = "aarch64-linux";
-              nixpkgs.buildPlatform.system = "x86_64-linux";
-              imports = [ "${modulesPath}/installer/cd-dvd/installation-cd-minimal.nix" ];
+              imports = [
+                "${modulesPath}/installer/cd-dvd/installation-cd-minimal.nix"
+                ./boot-probe.nix
+              ];
               boot.kernelPackages = customKernel;
-              boot.kernelParams = [ "copytoram" ];
+              boot.kernelParams = [
+                "copytoram"
+                "acpi=off"
+              ];
+              boot.initrd.verbose = true;
               boot.supportedFilesystems = lib.mkForce [
                 "btrfs"
                 "cifs"
