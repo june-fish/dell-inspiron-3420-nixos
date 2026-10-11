@@ -5,8 +5,8 @@ FAT USB image**, not an ISO. The output is `result-fast` itself (`.img`); it
 contains only the current kernel Image, two USB DTBs, the baseline DTB, GRUB,
 and a static BusyBox initramfs. It omits the 1.5 GiB NixOS installer store
 squashfs and never tries to mount a root disk. The initramfs prints a short
-USB status and holds in RAM. The automatic default is **isolation (HS PHY0
-only, no USB controller/SMMU)**; the previous isolation stages (no-controller,
+USB status and holds in RAM. The automatic default is **isolation (controller
++ SMMU + PHYs disabled)**, the control for dellboot13; the previous isolation stages (no-controller,
 no-SMMU, no-clocks and no-PHY), the USB2 host entry and the known-working
 minimal DT entry all remain selectable in GRUB.
 
@@ -44,7 +44,12 @@ Compare with the previous no-PHY entry and keep the baseline available.
 `dellboot12.mp4` freezes silently between `free_initmem()` and
 `run_init_process()` with the panel still lit, but **which DT variant it booted
 is unknown**: the recording starts after GRUB and the isolation entries shared
-one command line. See BOOT-RESULTS.md.
+one command line. `dellboot13.mp4` is the first run with a confirmed variant
+(the GRUB menu is on camera, `hsphy0` highlighted) and it **blacks out** at
+about kernel time 5.8 s. Because the DWC3 controller is disabled in that DT,
+the PHY driver's `qcom_snps_hsphy_init()` never runs, so the PHY node is an
+unlikely cause; the untested control is `no-phys`, now the GRUB default. See
+BOOT-RESULTS.md.
 
 **Every entry now identifies itself.** GRUB echoes the variant id and DTB name
 and pauses three seconds before handing off; the kernel receives
@@ -54,6 +59,12 @@ entries also pass `watchdog_thresh=5 rcupdate.rcu_cpu_stall_timeout=10
 hung_task_timeout_secs=20`, which needs no kernel rebuild because the relevant
 detectors are already compiled in. The `baseline` entry keeps its original
 minimal command line on purpose, as the known-good anchor.
+
+**Blackouts leave no console.** Once the panel dies there is nothing left to
+print to and this board has no serial, so probe entries pass
+`dell.poweroff=45`: the initramfs holds 45 seconds, then powers the machine
+off. A machine that switches itself off reached userspace even if the screen
+went dark on the way. The `baseline` entry keeps its manual hold.
 
 **Check the symlink before writing.** `result-fast` went stale once while newer
 images sat in the store, so a test ran an older menu than intended. Confirm the

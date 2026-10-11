@@ -47,6 +47,29 @@ case " $(cat /proc/cmdline) " in
 esac
 echo '--- recent kernel messages ---'
 dmesg | tail -n 60
+# When the display dies mid-boot the console tells us nothing, so give this
+# probe one signal that does not need the panel: if dell.poweroff=<sec> is set,
+# hold that long and then power down. A machine that powers itself off reached
+# userspace even if the screen went black on the way.
+holdoff=
+for word in $(cat /proc/cmdline); do
+  case "$word" in dell.poweroff=*) holdoff="${word#dell.poweroff=}" ;; esac
+done
+if [ -n "$holdoff" ]; then
+  printf -- '--- reached userspace; powering off in %s seconds ---\n' "$holdoff"
+  printf -- '--- if the screen is dark, a power-off is still the success signal ---\n'
+  elapsed=0
+  while [ "$elapsed" -lt "$holdoff" ]; do
+    printf 'alive: '; cat /proc/uptime
+    sleep 5
+    elapsed=$((elapsed + 5))
+  done
+  echo 'powering off now'
+  poweroff -f
+  # PSCI SYSTEM_OFF may not be honoured here. Fall back to the manual hold
+  # rather than exiting, which the kernel would treat as a dead init.
+  echo 'poweroff returned; holding instead'
+fi
 echo '--- intentionally holding in RAM; power off manually ---'
 while :; do
   printf 'alive: '; cat /proc/uptime

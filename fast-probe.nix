@@ -8,7 +8,7 @@ let
     cp ${pkgs.pkgsStatic.busybox}/bin/busybox tree/bin/busybox
     cp ${./fast-probe-init} tree/init
     chmod 755 tree/init tree/bin/busybox
-    for cmd in sh mount mkdir cat echo sleep dmesg tail basename; do
+    for cmd in sh mount mkdir cat echo sleep dmesg tail basename poweroff; do
       ln -s busybox tree/bin/$cmd
     done
     ( cd tree && find . -print0 | cpio --null -o -H newc 2>/dev/null ) | gzip -n -1 > $out
@@ -23,15 +23,19 @@ let
   # RCU_CPU_STALL_TIMEOUT), so shortening their thresholds turns that silent
   # wedge into a backtrace naming the stuck CPU without a kernel rebuild.
   stallParams = "watchdog_thresh=5 rcupdate.rcu_cpu_stall_timeout=10 hung_task_timeout_secs=20";
+  # dellboot13 lost the panel before userspace, which makes the console useless
+  # as evidence. Ask the initramfs to power the machine down after holding, so
+  # "it switched itself off" reports success with no display at all.
+  liveParams = "dell.poweroff=45";
   # Which DT actually booted has been ambiguous in several recordings. Name the
   # variant in GRUB before handing off, and pass it as dell.probe=<id> so the
   # initramfs banner can repeat it. The kernel ignores dell.probe.
-  entry = { id, title, dtb, extra ? "", params ? baseParams }: ''
+  entry = { id, title, dtb, extra ? "", params ? baseParams, live ? liveParams }: ''
     menuentry '${title}' --id ${id} {
       echo 'Dell fast probe variant: ${id}'
       echo 'Device tree: ${dtb}'
       sleep --verbose --interruptible 3
-      linux /boot/Image ${params} ${stallParams} dell.probe=${id}${lib.optionalString (extra != "") " ${extra}"}
+      linux /boot/Image ${params} ${stallParams}${lib.optionalString (live != "") " ${live}"} dell.probe=${id}${lib.optionalString (extra != "") " ${extra}"}
       devicetree /boot/dtb/${dtb}
       initrd /boot/initrd.gz
     }
@@ -51,15 +55,16 @@ let
     { id = "usb"; title = "Dell fast: USB2 host";
       dtb = "sc8180xp-dell-usb.dtb";
       extra = "arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 dell.usbtest=1"; }
-    # The anchor: if this stops booting, the problem is not in a USB DT.
-    # Keep its original minimal cmdline rather than the shared probe one.
+    # The anchor: if this stops booting, the problem is not in a USB DT. Keep
+    # its original minimal cmdline and its manual hold, so its behaviour stays
+    # comparable with every earlier recording.
     { id = "baseline"; title = "Dell fast: known-working minimal DT";
-      dtb = baselineDtbName;
+      dtb = baselineDtbName; live = "";
       params = "earlycon=efifb console=tty0 keep_bootcon ignore_loglevel log_buf_len=8M panic=0 acpi=off"; }
   ];
   grubConfig = pkgs.writeText "dell-fast-probe-grub.cfg" ''
     set timeout=10
-    set default=hsphy0
+    set default=no-phys
     terminal_output console
     set gfxpayload=keep
 
