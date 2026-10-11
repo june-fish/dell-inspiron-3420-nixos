@@ -13,7 +13,7 @@ let
   grubConfig = pkgs.writeText "dell-boot-probe-grub.cfg" (builtins.unsafeDiscardStringContext ''
     search --no-floppy --file --set=root /EFI/dell-boot-probe
     set timeout=10
-    set default=0
+    set default=dell-usb-test
     terminal_output console
     set gfxpayload=keep
 
@@ -28,7 +28,7 @@ let
       devicetree /boot/dtb/${dtbName}
       initrd /boot/${initrd}
     }
-    menuentry 'Dell: EXPERIMENTAL USB-A host diagnostics' {
+    menuentry 'Dell: EXPERIMENTAL USB-A host diagnostics' --id dell-usb-test {
       linux /boot/${kernel} init=${config.system.build.toplevel}/init ${usbParams} usbcore.autosuspend=-1 dell.usbtest=1
       devicetree /boot/dtb/sc8180xp-dell-usb.dtb
       initrd /boot/${initrd}
