@@ -1,0 +1,33 @@
+#!/bin/sh
+# Standalone, RAM-only diagnostic initramfs for the small raw USB image.
+export PATH=/bin:/sbin
+mkdir -p /dev /proc /sys /run/dell-boot-probe
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+exec </dev/tty0 >/dev/tty0 2>&1
+printf '\n=== DELL FAST PROBE INITRAMFS REACHED ===\n'
+cat /proc/cmdline
+printf 'CPU online: '; cat /sys/devices/system/cpu/online
+case " $(cat /proc/cmdline) " in
+  *' dell.usbtest=1 '*)
+    echo 'Waiting 10 seconds for USB enumeration...'
+    sleep 10
+    echo '--- USB devices ---'
+    for device in /sys/bus/usb/devices/*; do
+      [ -r "$device/idVendor" ] || continue
+      printf '%s ' "$device"
+      for field in idVendor idProduct product; do
+        [ -r "$device/$field" ] && printf '%s=%s ' "$field" "$(cat "$device/$field")"
+      done
+      echo
+    done
+    ;;
+esac
+echo '--- recent kernel messages ---'
+dmesg | tail -n 60
+echo '--- intentionally holding in RAM; power off manually ---'
+while :; do
+  printf 'alive: '; cat /proc/uptime
+  sleep 30
+done

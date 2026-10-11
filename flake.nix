@@ -147,6 +147,13 @@
     {
       packages.x86_64-linux = {
         default = self.nixosConfigurations.iso.config.system.build.isoImage;
+        fast-probe = import ./fast-probe.nix {
+          inherit pkgs;
+          kernel = self.nixosConfigurations.iso.config.boot.kernelPackages.kernel;
+          baselineDtb = self.nixosConfigurations.iso.config.hardware.deviceTree.package;
+          usbDtbs = self.nixosConfigurations.iso.config.system.build.dellUsbDtb;
+          grubEfi = self.nixosConfigurations.iso.config.system.build.dellProbeEfi;
+        };
         usb-test-dtb = self.nixosConfigurations.iso.config.system.build.dellUsbDtb;
         boot-probe-efi = self.nixosConfigurations.iso.config.system.build.dellProbeEfi;
         boot-probe-grub-config = self.nixosConfigurations.iso.config.system.build.dellProbeGrubConfig;
