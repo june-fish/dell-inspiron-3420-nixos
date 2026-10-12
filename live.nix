@@ -8,7 +8,7 @@ let
   usbDtbs = import ./usb-test { inherit pkgs kernelSource; };
   # The one configuration that enumerated a keyboard with the panel alive
   # (USB-A since dellboot25, Type-C since the first live boots). See BOOT-RESULTS.md.
-  dtbName = "sc8180xp-dell-bt.dtb";
+  dtbName = "sc8180xp-dell-pmic.dtb";
   grubEfi = config.system.build.dellLiveEfi;
   kernel = config.boot.kernelPackages.kernel;
   kernelId = builtins.substring 0 8 (baseNameOf kernel);
@@ -22,7 +22,7 @@ let
   # log is still mirrored to the stick by dell-rawlog. Set to "" to get the
   # boot text back for filming.
   darkParams = "";
-  testDtb = "sc8180xp-dell-bt.dtb";
+  testDtb = "sc8180xp-dell-pmic.dtb";
   liveEntry = id: title: dtb: extra: ''
     menuentry '${title}' --id ${id} {
       echo 'Dell live NixOS: ${id}, device tree ${dtb}, kernel ${kernelId}'

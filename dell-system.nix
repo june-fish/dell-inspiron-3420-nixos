@@ -8,7 +8,7 @@
 { config, lib, pkgs, crossPkgs, customKernel, kernelSource, ... }:
 let
   usbDtbs = import ./usb-test { pkgs = crossPkgs; inherit kernelSource; };
-  dtbName = "sc8180xp-dell-bt.dtb";
+  dtbName = "sc8180xp-dell-pmic.dtb";
   grubEfi = pkgs.runCommand "dell-grub-efi" { nativeBuildInputs = [ pkgs.grub2_efi ]; } ''
     mkdir -p $out
     grub-mkimage \

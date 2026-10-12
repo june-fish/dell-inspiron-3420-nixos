@@ -80,15 +80,20 @@
 	 */
 	backlight {
 		compatible = "pwm-backlight";
-		/* channel 4: from Primus/Flex 5G. 1000000 ns: XML line 89943 */
-		pwms = <&pmc8180c_lpg 4 1000000>;
+		/* Channel 4 confirmed on the machine: with nothing bound,
+		 * /sys/kernel/debug/pwm shows pwm-4 "enabled, 26667/53230 ns"
+		 * as firmware left it (50 % duty), and writing a duty cycle
+		 * through sysfs changes it. Keep firmware's period rather than
+		 * the 1 kHz the panel XML (line 89943) mentions.
+		 */
+		pwms = <&pmc8180c_lpg 4 53230>;
 		/* DSDT lines 4020-4023 and 6518: PMIC 2, GPIO index 7 */
 		enable-gpios = <&pmc8180c_gpios 8 GPIO_ACTIVE_HIGH>;
 
 		/* XML line 89973: default 80 %. */
 		brightness-levels = <0 255>;
 		num-interpolated-steps = <255>;
-		default-brightness-level = <204>;
+		default-brightness-level = <128>;	/* what firmware leaves */
 
 		pinctrl-0 = <&bl_pwm_default>;
 		pinctrl-names = "default";
@@ -149,7 +154,12 @@
 
 /* DSDT BTNS line 100657: PM01 pin 0, both edges, wake capable. */
 &pmc8180_pwrkey {
-	status = "okay";
+	/* Works on paper, but left off while nobody is at the machine: the
+	 * driver also installs a reboot notifier that rewrites the PMIC's
+	 * PS_HOLD reset type, and every test here depends on "reboot" coming
+	 * back to the stick. Enable and test with someone present.
+	 */
+	status = "disabled";
 };
 
 &pmc8180_0 {
