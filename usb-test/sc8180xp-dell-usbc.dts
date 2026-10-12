@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* USB-A host (as tested in dellboot25) plus both Type-C ports as USB2-only
+ * hosts. DSDT URS0 (0x0A600000) and URS1 (0x0A800000) match the upstream
+ * usb_prim/usb_sec resources, and their PEP D0 state votes the same four
+ * rails as the USB-A controller (L12A, L16E, L3C, L5E).
+ *
+ * No Type-C/PD support: role is forced to host, orientation is irrelevant at
+ * USB2, and VBUS is whatever the firmware/EC left on.
+ */
+#include "sc8180xp-dell-usb.dts"
+
+&usb_prim_hsphy {
+	vdda-pll-supply = <&vreg_l5e>;
+	vdda18-supply = <&vreg_l12a>;
+	vdda33-supply = <&vreg_l16e>;
+	status = "okay";
+};
+
+&usb_sec_hsphy {
+	vdda-pll-supply = <&vreg_l5e>;
+	vdda18-supply = <&vreg_l12a>;
+	vdda33-supply = <&vreg_l16e>;
+	status = "okay";
+};
+
+&usb_prim {
+	/* No QMP PHY, so no pipe clock: run the core from the UTMI clock. */
+	qcom,select-utmi-as-pipe-clk;
+	status = "okay";
+};
+
+&usb_prim_dwc3 {
+	dr_mode = "host";
+	maximum-speed = "high-speed";
+};
+
+&usb_sec {
+	qcom,select-utmi-as-pipe-clk;
+	status = "okay";
+};
+
+&usb_sec_dwc3 {
+	dr_mode = "host";
+	maximum-speed = "high-speed";
+};

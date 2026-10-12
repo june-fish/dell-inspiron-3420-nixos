@@ -14,24 +14,37 @@ let
   kernelId = builtins.substring 0 8 (baseNameOf kernel);
   params = lib.concatStringsSep " " config.boot.kernelParams;
   init = "init=${config.system.build.toplevel}/init";
+  # No keyboard works in GRUB, so the menu cannot be driven by hand. Alternate
+  # on every power-on between the device tree under test and the last one known
+  # to work, so a bad experiment costs one power cycle, not a reflash.
+  testDtb = "sc8180xp-dell-usbc.dtb";
+  liveEntry = id: title: dtb: extra: ''
+    menuentry '${title}' --id ${id} {
+      echo 'Dell live NixOS: ${id}, device tree ${dtb}, kernel ${kernelId}'
+      echo 'Loading kernel and a large initrd; this can take a minute or two...'
+      linux /boot/Image ${init} ${params} dell.dt=${id}${extra}
+      devicetree /boot/dtb/${dtb}
+      initrd /boot/initrd
+    }
+  '';
   grubConfig = pkgs.writeText "dell-live-grub.cfg" (builtins.unsafeDiscardStringContext ''
     set timeout=3
-    set default=live
     terminal_output console
     set gfxpayload=keep
 
-    menuentry 'Dell live NixOS (USB-A host, RAM only)' --id live {
-      echo 'Dell live NixOS, device tree ${dtbName}, kernel ${kernelId}'
-      echo 'Loading kernel and a large initrd; this can take a minute or two...'
-      linux /boot/Image ${init} ${params}
-      devicetree /boot/dtb/${dtbName}
-      initrd /boot/initrd
-    }
-    menuentry 'Dell live NixOS, verbose (keep_bootcon ignore_loglevel)' --id live-verbose {
-      linux /boot/Image ${init} ${params} keep_bootcon ignore_loglevel
-      devicetree /boot/dtb/${dtbName}
-      initrd /boot/initrd
-    }
+    load_env
+    if [ "$rotate" = "1" ]; then
+      set default=known-good
+      set rotate=0
+    else
+      set default=test
+      set rotate=1
+    fi
+    save_env rotate
+
+    ${liveEntry "test" "Dell live NixOS, device tree under test" testDtb ""}
+    ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB-A only)" dtbName ""}
+    ${liveEntry "test-verbose" "Dell live NixOS, test device tree, verbose" testDtb " keep_bootcon ignore_loglevel"}
   '');
 in {
   imports = [ "${modulesPath}/installer/netboot/netboot-minimal.nix" ];
@@ -88,7 +101,7 @@ in {
         configfile $prefix/grub.cfg
       ''} \
       part_gpt part_msdos fat normal boot linux fdt \
-      configfile search search_fs_file echo test sleep efi_gop
+      configfile search search_fs_file echo test sleep loadenv efi_gop
   '';
 
   # Raw FAT superfloppy, the same layout the fast probe boots from.
@@ -101,7 +114,9 @@ in {
     grub-script-check efi/EFI/BOOT/grub.cfg
     touch efi/EFI/dell-live
     cp ${kernel}/Image efi/boot/Image
-    cp ${usbDtbs}/${dtbName} efi/boot/dtb/
+    cp ${usbDtbs}/${dtbName} ${usbDtbs}/${testDtb} efi/boot/dtb/
+    grub-editenv efi/EFI/BOOT/grubenv create
+    grub-editenv efi/EFI/BOOT/grubenv set rotate=0
     cp ${config.system.build.netbootRamdisk}/initrd efi/boot/initrd
     bytes=$(du -sb efi | cut -f1)
     mib=$(( (bytes + 1048575) / 1048576 + 48 ))

@@ -47,8 +47,26 @@ print('soc { compatible = "simple-bus"; #address-cells = <2>; #size-cells = <2>;
 for label in ('gcc', 'config_noc', 'system_noc', 'aggre1_noc', 'aggre2_noc',
               'compute_noc', 'mmss_noc', 'gem_noc', 'pdc', 'apps_smmu',
               'apps_rsc', 'usb_mp_hsphy0', 'usb_mp_hsphy1',
-              'usb_mp_qmpphy0', 'usb_mp_qmpphy1', 'usb_mp'):
+              'usb_mp_qmpphy0', 'usb_mp_qmpphy1', 'usb_mp',
+              'usb_prim_hsphy', 'usb_sec_hsphy', 'usb_prim', 'usb_sec'):
     text = node(label)
+    if label in ('usb_prim', 'usb_sec'):
+        # The Type-C controllers reference the QMP combo PHYs (SuperSpeed and
+        # DisplayPort), which are not extracted. Slice them down to USB2 only:
+        # one HS PHY, no SuperSpeed graph. They stay disabled unless a board
+        # file enables them.
+        text, n = re.subn(r'phys = <&(usb_\w+_hsphy)>,\s*<&usb_\w+_qmpphy [A-Z0-9_]+>;',
+                          r'phys = <&\1>;', text)
+        assert n == 1, label
+        text, n = re.subn(r'phy-names = "usb2-phy", "usb3-phy";', 'phy-names = "usb2-phy";', text)
+        assert n == 1, label
+        start = text.index('ports {')
+        depth, end = 1, text.index('{', start) + 1
+        while depth:
+            depth += {'{': 1, '}': -1}.get(text[end], 0)
+            end += 1
+        assert text[end] == ';', label
+        text = text[:start] + text[end + 1:]
     if label == 'apps_rsc':
         # Baseline has no cluster idle power domain, and this test never suspends.
         text = text.replace('power-domains = <&cluster_pd>;', '')
