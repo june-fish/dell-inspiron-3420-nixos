@@ -114,4 +114,37 @@ pkgs.runCommand "dell-usb-test-dtb" {
   fdtput -t s $out/sc8180xp-dell-rsc-bcm-only.dtb /soc/rsc@18200000/bcm-voter status okay
   python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-cc-only.dtb ${./IORT.dat} rsc-cc-only
   python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-bcm-only.dtb ${./IORT.dat} rsc-bcm-only
+  # dellboot21: rsc-cc-only reaches userspace, rsc-bcm-only does not. The BCM
+  # voter alone is sufficient to kill the machine, and it is present in every
+  # failing run and absent from every surviving one. Its probe is inert, but
+  # qcom_icc_bcm_voter_commit() calls rpmh_invalidate() and then writes back
+  # only the votes Linux knows about -- wiping whatever firmware left in the
+  # RPMh sleep/wake TCS to keep the live display up.
+  #
+  # Does the voter need an interconnect consumer to do that? no-icc said no,
+  # but that tree had everything else enabled too. Retest it cleanly: the
+  # voter with no provider that could ever ask it to commit.
+  cp $out/sc8180xp-dell-rsc-bcm-only.dtb $out/sc8180xp-dell-rsc-bcm-noicc.dtb
+  for node in /interconnect-mc-virt /interconnect-camnoc-virt /interconnect-qup-virt \
+              /soc/interconnect@1500000 /soc/interconnect@1620000 /soc/interconnect@16e0000 \
+              /soc/interconnect@1700000 /soc/interconnect@1720000 /soc/interconnect@1740000 \
+              /soc/interconnect@9680000; do
+    fdtput -t s $out/sc8180xp-dell-rsc-bcm-noicc.dtb "$node" status disabled
+  done
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-bcm-noicc.dtb ${./IORT.dat} rsc-bcm-noicc
+  # And the point of the exercise: the real USB2 host tree with the one thing
+  # that kills the display removed. Interconnect is a bandwidth optimisation,
+  # not a functional requirement, so drop the providers, the voter, and the
+  # controller's interconnects property so it does not wait for them.
+  cp $out/sc8180xp-dell-usb.dtb $out/sc8180xp-dell-usb-noicc.dtb
+  for node in /interconnect-mc-virt /interconnect-camnoc-virt /interconnect-qup-virt \
+              /soc/interconnect@1500000 /soc/interconnect@1620000 /soc/interconnect@16e0000 \
+              /soc/interconnect@1700000 /soc/interconnect@1720000 /soc/interconnect@1740000 \
+              /soc/interconnect@9680000; do
+    fdtput -t s $out/sc8180xp-dell-usb-noicc.dtb "$node" status disabled
+  done
+  fdtput -t s $out/sc8180xp-dell-usb-noicc.dtb /soc/rsc@18200000/bcm-voter status disabled
+  fdtput -d $out/sc8180xp-dell-usb-noicc.dtb /soc/usb@a4f8800 interconnects
+  fdtput -d $out/sc8180xp-dell-usb-noicc.dtb /soc/usb@a4f8800 interconnect-names
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-usb-noicc.dtb ${./IORT.dat} usb-noicc
 ''

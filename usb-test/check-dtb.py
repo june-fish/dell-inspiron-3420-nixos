@@ -7,16 +7,19 @@ import sys
 
 VARIANTS = ('no-controller', 'no-smmu', 'no-clocks', 'no-phys', 'hsphy0',
             'no-icc', 'rpmh-only', 'no-rpmhpd', 'rsc-bare', 'no-rpmh-reg',
-            'rsc-cc-only', 'rsc-bcm-only')
+            'rsc-cc-only', 'rsc-bcm-only', 'rsc-bcm-noicc', 'usb-noicc')
 # Everything below no-controller in the derivation chain keeps the SMMU off.
 NO_SMMU = ('no-smmu', 'no-clocks', 'no-phys', 'hsphy0', 'no-icc', 'rpmh-only',
            'no-rpmhpd', 'rsc-bare', 'no-rpmh-reg', 'rsc-cc-only',
-           'rsc-bcm-only')
+           'rsc-bcm-only', 'rsc-bcm-noicc')
 # Derived from no-phys, so both HS PHYs stay disabled.
 NO_PHYS = ('no-phys', 'no-icc', 'rpmh-only', 'no-rpmhpd', 'rsc-bare',
-           'no-rpmh-reg', 'rsc-cc-only', 'rsc-bcm-only')
+           'no-rpmh-reg', 'rsc-cc-only', 'rsc-bcm-only', 'rsc-bcm-noicc')
 # Derived from rsc-bare: every RSC child off except the one being tested.
-RSC_ONLY = {'rsc-cc-only': 'clock-controller', 'rsc-bcm-only': 'bcm-voter'}
+RSC_ONLY = {'rsc-cc-only': 'clock-controller', 'rsc-bcm-only': 'bcm-voter',
+            'rsc-bcm-noicc': 'bcm-voter'}
+# Variants where the interconnect providers are switched off entirely.
+NO_ICC = ('no-icc', 'rsc-bcm-noicc', 'usb-noicc')
 RSC_CHILDREN = ('bcm-voter', 'clock-controller', 'power-controller',
                 'regulators-0', 'regulators-1', 'regulators-2')
 ICC_PROVIDERS = ('/interconnect-mc-virt', '/interconnect-camnoc-virt',
@@ -28,7 +31,7 @@ if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in VAR
     sys.exit('usage: check-dtb.py DTB IORT.dat [' + '|'.join(VARIANTS) + ']')
 blob, iort = sys.argv[1:3]
 variant = sys.argv[3] if len(sys.argv) == 4 else 'usb'
-no_controller = variant != 'usb'
+no_controller = variant not in ('usb', 'usb-noicc')
 b = pathlib.Path(iort).read_bytes()
 
 
@@ -81,7 +84,7 @@ for provider in ('/soc/clock-controller@100000', '/soc/rsc@18200000'):
 # icc_sync_state() drops the firmware's boot-time NoC bandwidth once every
 # provider has synced, and nothing here re-requests the display's share.
 for provider in ICC_PROVIDERS:
-    if variant == 'no-icc':
+    if variant in NO_ICC:
         assert text(provider, 'status') == 'disabled'
     else:
         assert subprocess.run(['fdtget', '-t', 's', blob, provider, 'status'],
@@ -104,6 +107,7 @@ elif variant != 'no-clocks':
 for child in RSC_CHILDREN:
     node = '/soc/rsc@18200000/' + child
     off = (variant == 'rsc-bare'
+           or (variant == 'usb-noicc' and child == 'bcm-voter')
            or (variant in RSC_ONLY and child != RSC_ONLY[variant])
            or (variant == 'no-rpmh-reg' and child.startswith('regulators-'))
            or (variant == 'no-rpmhpd' and child == 'power-controller'))
@@ -117,6 +121,16 @@ for child in RSC_CHILDREN:
 if variant != 'no-clocks':
     assert subprocess.run(['fdtget', '-t', 's', blob, '/soc/rsc@18200000',
                            'status'], capture_output=True).returncode != 0
+
+if variant == 'usb-noicc':
+    # Interconnect is a bandwidth hint, not a functional dependency; without
+    # these the controller must not sit waiting for a provider that is gone.
+    for prop in ('interconnects', 'interconnect-names'):
+        assert subprocess.run(['fdtget', '-t', 'x', blob, usb, prop],
+                              capture_output=True).returncode != 0, prop
+else:
+    # Two paths, two endpoints each, three cells per endpoint.
+    assert len(cells(usb, 'interconnects')) == 12
 
 assert text(core, 'dr_mode') == 'host'
 assert text(core, 'maximum-speed') == 'high-speed'

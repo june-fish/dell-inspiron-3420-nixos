@@ -80,6 +80,12 @@ let
       dtb = "sc8180xp-dell-rsc-cc-only.dtb"; }
     { id = "rsc-bcm-only"; title = "Dell fast: isolation (RSC + BCM voter only)";
       dtb = "sc8180xp-dell-rsc-bcm-only.dtb"; }
+    { id = "rsc-bcm-noicc"; title = "Dell fast: isolation (BCM voter, no interconnect)";
+      dtb = "sc8180xp-dell-rsc-bcm-noicc.dtb"; }
+    # The actual target: USB2 host with the interconnect path removed.
+    { id = "usb-noicc"; title = "Dell fast: USB2 host, no interconnect/BCM voter";
+      dtb = "sc8180xp-dell-usb-noicc.dtb";
+      extra = "arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 dell.usbtest=1"; }
     # Two DT hypotheses died in a row (dellboot15, dellboot16), each costing a
     # boot. Stop guessing which node to switch off and let the kernel name the
     # culprit: initcall_debug prints "calling %pS" before every initcall and a
@@ -109,7 +115,8 @@ let
   # fails too, something unrelated changed and no comparison below is valid.
   # rsc-bare first: it reaches userspace, so it doubles as the positive control
   # and confirms the run is reproducible before the two real tests.
-  rotation = [ "rsc-bare" "rsc-cc-only" "rsc-bcm-only" ];
+  # The goal shot first, then the mechanism question, then the control.
+  rotation = [ "usb-noicc" "rsc-bcm-noicc" "rsc-bare" ];
   rotateStep = i: id: let next = toString (if i + 1 < builtins.length rotation then i + 1 else 0); in ''
     ${if i == 0 then "if" else "elif"} [ "$rotate" = "${toString i}" ]; then
       set default=${id}
