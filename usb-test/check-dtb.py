@@ -6,12 +6,15 @@ import subprocess
 import sys
 
 VARIANTS = ('no-controller', 'no-smmu', 'no-clocks', 'no-phys', 'hsphy0',
-            'no-icc', 'rpmh-only', 'no-rpmhpd')
+            'no-icc', 'rpmh-only', 'no-rpmhpd', 'rsc-bare', 'no-rpmh-reg')
 # Everything below no-controller in the derivation chain keeps the SMMU off.
 NO_SMMU = ('no-smmu', 'no-clocks', 'no-phys', 'hsphy0', 'no-icc', 'rpmh-only',
-           'no-rpmhpd')
+           'no-rpmhpd', 'rsc-bare', 'no-rpmh-reg')
 # Derived from no-phys, so both HS PHYs stay disabled.
-NO_PHYS = ('no-phys', 'no-icc', 'rpmh-only', 'no-rpmhpd')
+NO_PHYS = ('no-phys', 'no-icc', 'rpmh-only', 'no-rpmhpd', 'rsc-bare',
+           'no-rpmh-reg')
+RSC_CHILDREN = ('bcm-voter', 'clock-controller', 'power-controller',
+                'regulators-0', 'regulators-1', 'regulators-2')
 ICC_PROVIDERS = ('/interconnect-mc-virt', '/interconnect-camnoc-virt',
                  '/interconnect-qup-virt', '/soc/interconnect@1500000',
                  '/soc/interconnect@1620000', '/soc/interconnect@16e0000',
@@ -82,7 +85,7 @@ for provider in ICC_PROVIDERS:
 # rpmhpd clamps to the top corner until sync_state re-aggregates it away.
 rpmhpd = '/soc/rsc@18200000/power-controller'
 gcc = '/soc/clock-controller@100000'
-if variant == 'no-rpmhpd':
+if variant in ('no-rpmhpd', 'rsc-bare'):
     assert text(rpmhpd, 'status') == 'disabled'
     # GCC is rpmhpd's only consumer here; it must still probe without the link.
     assert subprocess.run(['fdtget', '-t', 'x', blob, gcc, 'power-domains'],
@@ -91,6 +94,22 @@ elif variant != 'no-clocks':
     assert subprocess.run(['fdtget', '-t', 's', blob, rpmhpd, 'status'],
                           capture_output=True).returncode != 0
     assert len(cells(gcc, 'power-domains')) == 2
+
+# The RSC node itself stays enabled in every variant except no-clocks; what
+# differs is which of its children are allowed to probe.
+for child in RSC_CHILDREN:
+    node = '/soc/rsc@18200000/' + child
+    off = (variant == 'rsc-bare'
+           or (variant == 'no-rpmh-reg' and child.startswith('regulators-'))
+           or (variant == 'no-rpmhpd' and child == 'power-controller'))
+    if off:
+        assert text(node, 'status') == 'disabled', node
+    else:
+        assert subprocess.run(['fdtget', '-t', 's', blob, node, 'status'],
+                              capture_output=True).returncode != 0, node
+if variant != 'no-clocks':
+    assert subprocess.run(['fdtget', '-t', 's', blob, '/soc/rsc@18200000',
+                           'status'], capture_output=True).returncode != 0
 
 assert text(core, 'dr_mode') == 'host'
 assert text(core, 'maximum-speed') == 'high-speed'

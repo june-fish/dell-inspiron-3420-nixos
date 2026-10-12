@@ -8,7 +8,7 @@ let
     cp ${pkgs.pkgsStatic.busybox}/bin/busybox tree/bin/busybox
     cp ${./fast-probe-init} tree/init
     chmod 755 tree/init tree/bin/busybox
-    for cmd in sh mount mkdir cat echo sleep dmesg tail basename poweroff; do
+    for cmd in sh mount mkdir cat echo sleep dmesg tail basename poweroff reboot; do
       ln -s busybox tree/bin/$cmd
     done
     ( cd tree && find . -print0 | cpio --null -o -H newc 2>/dev/null ) | gzip -n -1 > $out
@@ -68,6 +68,12 @@ let
       dtb = "sc8180xp-dell-rpmh-only.dtb"; }
     { id = "no-rpmhpd"; title = "Dell fast: isolation (no RPMh power domains)";
       dtb = "sc8180xp-dell-no-rpmhpd.dtb"; }
+    # apps_rsc is the one node that tracks the blackout across every run.
+    # Split it: the core driver alone, then everything but its regulators.
+    { id = "rsc-bare"; title = "Dell fast: isolation (RSC core only, no children)";
+      dtb = "sc8180xp-dell-rsc-bare.dtb"; }
+    { id = "no-rpmh-reg"; title = "Dell fast: isolation (no RPMh regulators)";
+      dtb = "sc8180xp-dell-no-rpmh-reg.dtb"; }
     # Two DT hypotheses died in a row (dellboot15, dellboot16), each costing a
     # boot. Stop guessing which node to switch off and let the kernel name the
     # culprit: initcall_debug prints "calling %pS" before every initcall and a
@@ -92,7 +98,10 @@ let
   # GRUB script has no arithmetic, hence the explicit chain. If save_env fails
   # (read-only medium, no writable env block) rotate stays unset and slot 0
   # boots every time, which is exactly the old fixed-default behaviour.
-  rotation = [ "trace" "rpmh-only" "usb" ];
+  # no-clocks first as a positive control: it is the only configuration known
+  # to survive, and it has never been re-run on the current kernel. If it now
+  # fails too, something unrelated changed and no comparison below is valid.
+  rotation = [ "no-clocks" "rsc-bare" "no-rpmh-reg" ];
   rotateStep = i: id: let next = toString (if i + 1 < builtins.length rotation then i + 1 else 0); in ''
     ${if i == 0 then "if" else "elif"} [ "$rotate" = "${toString i}" ]; then
       set default=${id}

@@ -66,9 +66,15 @@ if [ -n "$holdoff" ]; then
   done
   echo 'powering off now'
   poweroff -f
-  # PSCI SYSTEM_OFF may not be honoured here. Fall back to the manual hold
-  # rather than exiting, which the kernel would treat as a dead init.
-  echo 'poweroff returned; holding instead'
+  # No self-power-off was ever observed, but PSCI SYSTEM_OFF may simply not be
+  # implemented here, which would make the absence of one prove nothing. A
+  # reset is far more likely to be wired up, and a Dell logo is just as visible
+  # on camera as a dark screen going darker. Try that before giving up.
+  sleep 3
+  echo 'poweroff did nothing; rebooting instead'
+  reboot -f
+  sleep 3
+  echo 'reboot returned too; holding instead'
 fi
 echo '--- intentionally holding in RAM; power off manually ---'
 while :; do

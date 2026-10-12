@@ -78,4 +78,26 @@ pkgs.runCommand "dell-usb-test-dtb" {
   fdtput -t s $out/sc8180xp-dell-no-rpmhpd.dtb /soc/rsc@18200000/power-controller status disabled
   fdtput -d $out/sc8180xp-dell-no-rpmhpd.dtb /soc/clock-controller@100000 power-domains
   python3 ${./check-dtb.py} $out/sc8180xp-dell-no-rpmhpd.dtb ${./IORT.dat} no-rpmhpd
+  # signal-19:36 ruled GCC out: rpmh-only (GCC disabled, so no GDSCs exist at
+  # all) still blacks out. Across every run the discriminator is apps_rsc
+  # itself -- disabled in the two surviving configurations, enabled in all nine
+  # failing ones -- and rpmhpd inside it is already excluded. Keep the RSC node
+  # but disable every child, so the only thing left running is the rpmh-rsc
+  # core driver taking the RSC over from firmware. Differs from no-clocks by
+  # exactly that one thing.
+  cp $out/sc8180xp-dell-no-phys.dtb $out/sc8180xp-dell-rsc-bare.dtb
+  for child in bcm-voter clock-controller power-controller regulators-0 regulators-1 regulators-2; do
+    fdtput -t s $out/sc8180xp-dell-rsc-bare.dtb /soc/rsc@18200000/$child status disabled
+  done
+  fdtput -d $out/sc8180xp-dell-rsc-bare.dtb /soc/clock-controller@100000 power-domains
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-bare.dtb ${./IORT.dat} rsc-bare
+  # The other half: keep the RSC core, rpmhcc, rpmhpd and the BCM voter, drop
+  # only the PMIC regulators. Their constraints are fixed min==max, so the
+  # driver applies those votes at probe; if one of those rails feeds the panel
+  # that is enough to explain the blackout.
+  cp $out/sc8180xp-dell-no-phys.dtb $out/sc8180xp-dell-no-rpmh-reg.dtb
+  for child in regulators-0 regulators-1 regulators-2; do
+    fdtput -t s $out/sc8180xp-dell-no-rpmh-reg.dtb /soc/rsc@18200000/$child status disabled
+  done
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-rpmh-reg.dtb ${./IORT.dat} no-rpmh-reg
 ''
