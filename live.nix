@@ -158,26 +158,29 @@ in {
       dev=
       for i in $(seq 1 30); do
         dev=$(lsblk -rno PATH,FSTYPE,LABEL | while read -r p t l; do
-          [ "$t" = ntfs ] && [ "$l" = OS ] && echo "$p" && break; done)
-        [ -n "$dev" ] && break
+          if [ "$t" = ntfs ] && [ "$l" = OS ]; then echo "$p"; break; fi; done) || true
+        if [ -n "$dev" ]; then break; fi
         sleep 1
       done
-      [ -n "$dev" ] || { echo "no Windows partition found"; exit 0; }
+      if [ -z "$dev" ]; then echo "no Windows partition found"; exit 0; fi
       mkdir -p /run/dell-win /run/dell-fw
       mount -t ntfs3 -o ro "$dev" /run/dell-win
+      trap 'umount /run/dell-win 2>/dev/null || true' EXIT
       bd=$(find /run/dell-win/Windows/System32/DriverStore/FileRepository -maxdepth 2 -ipath '*qcwlan6800*' -name bdwlan.elf | head -n 1)
       if [ -n "$bd" ]; then
-        cp -rs /run/current-system/firmware/. /run/dell-fw/
+        # Real copies: the top-level entries are symlinks into the store.
+        cp -rL /run/current-system/firmware/. /run/dell-fw/
+        chmod -R u+w /run/dell-fw
         mkdir -p /run/dell-fw/ath11k/QCA6390/hw2.0
         cp "$bd" /run/dell-fw/ath11k/QCA6390/hw2.0/board.bin
       fi
-      umount /run/dell-win
-      [ -n "$bd" ] || { echo "bdwlan.elf not found"; exit 0; }
+      umount /run/dell-win || true
+      if [ -z "$bd" ]; then echo "bdwlan.elf not found"; exit 0; fi
       echo -n /run/dell-fw > /sys/module/firmware_class/parameters/path
       for d in /sys/bus/pci/devices/*; do
-        [ "$(cat "$d/vendor"):$(cat "$d/device")" = 0x17cb:0x1101 ] || continue
+        if [ "$(cat "$d/vendor"):$(cat "$d/device")" != 0x17cb:0x1101 ]; then continue; fi
         id=''${d##*/}
-        [ -e "$d/driver" ] && echo "$id" > "$d/driver/unbind" || true
+        if [ -e "$d/driver" ]; then echo "$id" > "$d/driver/unbind" || true; fi
         sleep 1
         echo "$id" > /sys/bus/pci/drivers/ath11k_pci/bind || true
       done
