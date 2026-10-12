@@ -162,9 +162,26 @@
           usbDtbs = self.nixosConfigurations.iso.config.system.build.dellUsbDtb;
           grubEfi = self.nixosConfigurations.iso.config.system.build.dellProbeEfi;
         };
+        live = self.nixosConfigurations.live.config.system.build.dellLiveImage;
+        # Nothing references the cross-built userland once it is packed into an
+        # image, so a garbage collection deletes it and the next build
+        # recompiles it all. Keep `result-roots` pointing here to prevent that.
+        gc-roots = pkgs.buildPackages.linkFarm "dell-gc-roots" [
+          { name = "live-system"; path = self.nixosConfigurations.live.config.system.build.toplevel; }
+          { name = "kernel"; path = self.nixosConfigurations.live.config.boot.kernelPackages.kernel; }
+          { name = "cross-cc"; path = pkgs.stdenv.cc; }
+        ];
         usb-test-dtb = self.nixosConfigurations.iso.config.system.build.dellUsbDtb;
         boot-probe-efi = self.nixosConfigurations.iso.config.system.build.dellProbeEfi;
         boot-probe-grub-config = self.nixosConfigurations.iso.config.system.build.dellProbeGrubConfig;
+      };
+      nixosConfigurations.live = nixpkgs.lib.nixosSystem {
+        system = "aarch64-linux";
+        specialArgs = { inherit pkgs kernelSource; };
+        modules = [
+          ./live.nix
+          { boot.kernelPackages = customKernel; }
+        ];
       };
       nixosConfigurations.iso = nixpkgs.lib.nixosSystem {
         system = "aarch64-linux";
