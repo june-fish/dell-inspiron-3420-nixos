@@ -32,8 +32,28 @@ cat /proc/cmdline
 printf 'CPU online: '; cat /sys/devices/system/cpu/online
 case " $(cat /proc/cmdline) " in
   *' dell.usbtest=1 '*)
-    echo 'Waiting 10 seconds for USB enumeration...'
-    sleep 10
+    # dellboot23: a keyboard was already in the USB-A port and no "new USB
+    # device" line ever appeared, then the whole machine went silent ~10 s
+    # into userspace. Measure both directly instead of inferring: dump the
+    # xHCI PORTSC registers (connect/power bits, no DMA involved) and tick
+    # once a second so the moment of a freeze is on screen.
+    mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null
+    ports() {
+      for p in /sys/kernel/debug/usb/xhci/*/ports/port*/portsc; do
+        [ -r "$p" ] || continue
+        d=${p%/portsc}
+        printf '%s: %s\n' "${d##*/}" "$(cat "$p")"
+      done
+    }
+    echo '--- xHCI ports at start ---'; ports
+    echo '--- deferred devices ---'; cat /sys/kernel/debug/devices_deferred 2>/dev/null
+    i=0
+    while [ "$i" -lt 14 ]; do
+      printf 'tick %s up ' "$i"; cat /proc/uptime
+      sleep 1
+      i=$((i + 1))
+    done
+    echo '--- xHCI ports after wait ---'; ports
     # usb-lean stopped dead after printing usb1's ids, i.e. while reading its
     # "product" attribute -- that read goes to the device and can block when
     # DMA is not working. List names first (pure sysfs, cannot block), then

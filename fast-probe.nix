@@ -28,7 +28,9 @@ let
   # "it switched itself off" reports success with no display at all. Keep the
   # hold short: dellboot14 and dellboot19 both ended before the power-off could
   # have shown up. 8 s puts it ~10 s after the blackout, inside any recording.
-  liveParams = "dell.poweroff=8";
+  # 25 s: every earlier "survivor" powered off about 8 s into userspace, i.e.
+  # before the 10 s deferred-probe timeout, so none was ever seen past it.
+  liveParams = "dell.poweroff=25";
   # Which DT actually booted has been ambiguous in several recordings. Name the
   # variant in GRUB before handing off, and pass it as dell.probe=<id> so the
   # initramfs banner can repeat it. The kernel ignores dell.probe.
@@ -133,7 +135,10 @@ let
   # Both display causes are solved; the remaining question is USB DMA. Two
   # slots only, so each power-cycle alternates between the two candidates
   # rather than spending a boot on an already-answered isolation test.
-  rotation = [ "usb-lean-nosmmu" "usb-lean" ];
+  # usb-lean again with port registers and per-second ticks; rsc-bare with the
+  # long hold as the control for "does a plain survivor outlive the 10 s
+  # deferred-probe timeout"; nosmmu last.
+  rotation = [ "usb-lean" "rsc-bare" "usb-lean-nosmmu" ];
   rotateStep = i: id: let next = toString (if i + 1 < builtins.length rotation then i + 1 else 0); in ''
     ${if i == 0 then "if" else "elif"} [ "$rotate" = "${toString i}" ]; then
       set default=${id}
