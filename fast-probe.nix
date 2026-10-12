@@ -94,6 +94,10 @@ let
     { id = "usb-lean"; title = "Dell fast: USB2 host, no interconnect, no rpmhpd";
       dtb = "sc8180xp-dell-usb-lean.dtb";
       extra = "arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 dell.usbtest=1"; }
+    # Same, with the SMMU out of the USB DMA path entirely.
+    { id = "usb-lean-nosmmu"; title = "Dell fast: USB2 host, lean, no SMMU";
+      dtb = "sc8180xp-dell-usb-lean-nosmmu.dtb";
+      extra = "usbcore.autosuspend=-1 dell.usbtest=1"; }
     # Two DT hypotheses died in a row (dellboot15, dellboot16), each costing a
     # boot. Stop guessing which node to switch off and let the kernel name the
     # culprit: initcall_debug prints "calling %pS" before every initcall and a
@@ -126,7 +130,10 @@ let
   # The goal shot first, then the mechanism question, then the control.
   # Discriminator first, then the goal shot that depends on its answer, then
   # the alternative suspect.
-  rotation = [ "rsc-pd-only" "usb-lean" "rsc-reg-only" ];
+  # Both display causes are solved; the remaining question is USB DMA. Two
+  # slots only, so each power-cycle alternates between the two candidates
+  # rather than spending a boot on an already-answered isolation test.
+  rotation = [ "usb-lean-nosmmu" "usb-lean" ];
   rotateStep = i: id: let next = toString (if i + 1 < builtins.length rotation then i + 1 else 0); in ''
     ${if i == 0 then "if" else "elif"} [ "$rotate" = "${toString i}" ]; then
       set default=${id}

@@ -171,4 +171,12 @@ pkgs.runCommand "dell-usb-test-dtb" {
   fdtput -t s $out/sc8180xp-dell-usb-lean.dtb /soc/rsc@18200000/power-controller status disabled
   fdtput -d $out/sc8180xp-dell-usb-lean.dtb /soc/clock-controller@100000 power-domains
   python3 ${./check-dtb.py} $out/sc8180xp-dell-usb-lean.dtb ${./IORT.dat} usb-lean
+  # usb-lean works: display alive, xHCI up, userspace reached, root hub
+  # enumerated. What is left is an SMMU translation fault on the USB stream
+  # (SID 0x60). Take the SMMU out of the DMA path entirely so the controller
+  # uses direct DMA, and see whether enumeration completes.
+  cp $out/sc8180xp-dell-usb-lean.dtb $out/sc8180xp-dell-usb-lean-nosmmu.dtb
+  fdtput -t s $out/sc8180xp-dell-usb-lean-nosmmu.dtb /soc/iommu@15000000 status disabled
+  fdtput -d $out/sc8180xp-dell-usb-lean-nosmmu.dtb /soc/usb@a4f8800/usb@a400000 iommus
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-usb-lean-nosmmu.dtb ${./IORT.dat} usb-lean-nosmmu
 ''

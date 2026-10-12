@@ -8,7 +8,7 @@ import sys
 VARIANTS = ('no-controller', 'no-smmu', 'no-clocks', 'no-phys', 'hsphy0',
             'no-icc', 'rpmh-only', 'no-rpmhpd', 'rsc-bare', 'no-rpmh-reg',
             'rsc-cc-only', 'rsc-bcm-only', 'rsc-bcm-noicc', 'usb-noicc', 'rsc-pd-only',
-            'rsc-reg-only', 'usb-lean')
+            'rsc-reg-only', 'usb-lean', 'usb-lean-nosmmu')
 # Everything below no-controller in the derivation chain keeps the SMMU off.
 NO_SMMU = ('no-smmu', 'no-clocks', 'no-phys', 'hsphy0', 'no-icc', 'rpmh-only',
            'no-rpmhpd', 'rsc-bare', 'no-rpmh-reg', 'rsc-cc-only',
@@ -23,7 +23,8 @@ RSC_ONLY = {'rsc-cc-only': 'clock-controller', 'rsc-bcm-only': 'bcm-voter',
 # regulators-* are three nodes, so this one cannot use the single-child map.
 RSC_REG_ONLY = 'rsc-reg-only'
 # Variants where the interconnect providers are switched off entirely.
-NO_ICC = ('no-icc', 'rsc-bcm-noicc', 'usb-noicc', 'usb-lean')
+NO_ICC = ('no-icc', 'rsc-bcm-noicc', 'usb-noicc', 'usb-lean',
+          'usb-lean-nosmmu')
 RSC_CHILDREN = ('bcm-voter', 'clock-controller', 'power-controller',
                 'regulators-0', 'regulators-1', 'regulators-2')
 ICC_PROVIDERS = ('/interconnect-mc-virt', '/interconnect-camnoc-virt',
@@ -35,7 +36,8 @@ if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in VAR
     sys.exit('usage: check-dtb.py DTB IORT.dat [' + '|'.join(VARIANTS) + ']')
 blob, iort = sys.argv[1:3]
 variant = sys.argv[3] if len(sys.argv) == 4 else 'usb'
-no_controller = variant not in ('usb', 'usb-noicc', 'usb-lean')
+no_controller = variant not in ('usb', 'usb-noicc', 'usb-lean',
+                                'usb-lean-nosmmu')
 b = pathlib.Path(iort).read_bytes()
 
 
@@ -61,13 +63,19 @@ irq_pairs = [struct.unpack_from('<II', b, s + global_offset)]
 irq_pairs += [struct.unpack_from('<II', b, s + offset + 8 * n) for n in range(count)]
 expected = [v for irq, flags in irq_pairs for v in (0, irq - 32, 1 if flags & 1 else 4)]
 assert cells(smmu, 'interrupts') == expected
-if variant in NO_SMMU:
+if variant in NO_SMMU or variant == 'usb-lean-nosmmu':
     assert text(smmu, 'status') == 'disabled'
 else:
     # An absent status means enabled; the extracted upstream node omits it.
     assert subprocess.run(['fdtget', '-t', 's', blob, smmu, 'status'],
                           capture_output=True).returncode != 0
-assert cells(core, 'iommus') == cells(smmu, 'phandle') + [0x60, 0]
+if variant == 'usb-lean-nosmmu':
+    # No IOMMU in the path at all: the controller must fall back to direct DMA
+    # rather than waiting for a translator that is switched off.
+    assert subprocess.run(['fdtget', '-t', 'x', blob, core, 'iommus'],
+                          capture_output=True).returncode != 0
+else:
+    assert cells(core, 'iommus') == cells(smmu, 'phandle') + [0x60, 0]
 assert cells(core, 'interrupts') == [0, 0x2ae - 32, 4]
 assert cells(core, 'reg') == [0, 0xa400000, 0, 0x10000]
 # Regression for dellboot2: DWC31 Gen1 forcing reads LLUCTL per SS port.
@@ -96,7 +104,8 @@ for provider in ICC_PROVIDERS:
 # rpmhpd clamps to the top corner until sync_state re-aggregates it away.
 rpmhpd = '/soc/rsc@18200000/power-controller'
 gcc = '/soc/clock-controller@100000'
-if (variant in ('no-rpmhpd', 'rsc-bare', 'usb-lean', RSC_REG_ONLY)
+if (variant in ('no-rpmhpd', 'rsc-bare', 'usb-lean', 'usb-lean-nosmmu',
+                RSC_REG_ONLY)
         or variant in RSC_ONLY):
     if variant == 'rsc-pd-only':
         assert text(rpmhpd, 'status') == 'okay'
@@ -116,8 +125,10 @@ elif variant != 'no-clocks':
 for child in RSC_CHILDREN:
     node = '/soc/rsc@18200000/' + child
     off = (variant == 'rsc-bare'
-           or (variant in ('usb-noicc', 'usb-lean') and child == 'bcm-voter')
-           or (variant == 'usb-lean' and child == 'power-controller')
+           or (variant in ('usb-noicc', 'usb-lean', 'usb-lean-nosmmu')
+               and child == 'bcm-voter')
+           or (variant in ('usb-lean', 'usb-lean-nosmmu')
+               and child == 'power-controller')
            or (variant == RSC_REG_ONLY and not child.startswith('regulators-'))
            or (variant in RSC_ONLY and child != RSC_ONLY[variant])
            or (variant == 'no-rpmh-reg' and child.startswith('regulators-'))
@@ -133,7 +144,7 @@ if variant != 'no-clocks':
     assert subprocess.run(['fdtget', '-t', 's', blob, '/soc/rsc@18200000',
                            'status'], capture_output=True).returncode != 0
 
-if variant in ('usb-noicc', 'usb-lean'):
+if variant in ('usb-noicc', 'usb-lean', 'usb-lean-nosmmu'):
     # Interconnect is a bandwidth hint, not a functional dependency; without
     # these the controller must not sit waiting for a provider that is gone.
     for prop in ('interconnects', 'interconnect-names'):
