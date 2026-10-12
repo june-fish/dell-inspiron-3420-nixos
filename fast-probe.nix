@@ -74,6 +74,12 @@ let
       dtb = "sc8180xp-dell-rsc-bare.dtb"; }
     { id = "no-rpmh-reg"; title = "Dell fast: isolation (no RPMh regulators)";
       dtb = "sc8180xp-dell-no-rpmh-reg.dtb"; }
+    # rsc-bare plus exactly one child back. Everything else about the tree is
+    # identical to a configuration that reaches userspace.
+    { id = "rsc-cc-only"; title = "Dell fast: isolation (RSC + rpmhcc only)";
+      dtb = "sc8180xp-dell-rsc-cc-only.dtb"; }
+    { id = "rsc-bcm-only"; title = "Dell fast: isolation (RSC + BCM voter only)";
+      dtb = "sc8180xp-dell-rsc-bcm-only.dtb"; }
     # Two DT hypotheses died in a row (dellboot15, dellboot16), each costing a
     # boot. Stop guessing which node to switch off and let the kernel name the
     # culprit: initcall_debug prints "calling %pS" before every initcall and a
@@ -101,7 +107,9 @@ let
   # no-clocks first as a positive control: it is the only configuration known
   # to survive, and it has never been re-run on the current kernel. If it now
   # fails too, something unrelated changed and no comparison below is valid.
-  rotation = [ "no-clocks" "rsc-bare" "no-rpmh-reg" ];
+  # rsc-bare first: it reaches userspace, so it doubles as the positive control
+  # and confirms the run is reproducible before the two real tests.
+  rotation = [ "rsc-bare" "rsc-cc-only" "rsc-bcm-only" ];
   rotateStep = i: id: let next = toString (if i + 1 < builtins.length rotation then i + 1 else 0); in ''
     ${if i == 0 then "if" else "elif"} [ "$rotate" = "${toString i}" ]; then
       set default=${id}

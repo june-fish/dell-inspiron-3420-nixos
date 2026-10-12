@@ -100,4 +100,18 @@ pkgs.runCommand "dell-usb-test-dtb" {
     fdtput -t s $out/sc8180xp-dell-no-rpmh-reg.dtb /soc/rsc@18200000/$child status disabled
   done
   python3 ${./check-dtb.py} $out/sc8180xp-dell-no-rpmh-reg.dtb ${./IORT.dat} no-rpmh-reg
+  # dellboot20: rsc-bare reaches userspace, so the rpmh-rsc core driver is
+  # harmless and the killer is one of the RSC's children. no-rpmh-reg still
+  # blacks out, so it is not the PMIC regulators; no-rpmhpd still blacks out,
+  # so it is not the power domains. Intersecting the failing sets leaves
+  # rpmhcc and the BCM voter. Test each by adding exactly one child back to
+  # the surviving rsc-bare tree, which is a positive test rather than another
+  # subtraction.
+  for child in cc bcm; do
+    cp $out/sc8180xp-dell-rsc-bare.dtb $out/sc8180xp-dell-rsc-$child-only.dtb
+  done
+  fdtput -t s $out/sc8180xp-dell-rsc-cc-only.dtb /soc/rsc@18200000/clock-controller status okay
+  fdtput -t s $out/sc8180xp-dell-rsc-bcm-only.dtb /soc/rsc@18200000/bcm-voter status okay
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-cc-only.dtb ${./IORT.dat} rsc-cc-only
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-bcm-only.dtb ${./IORT.dat} rsc-bcm-only
 ''
