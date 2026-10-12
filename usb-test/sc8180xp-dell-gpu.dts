@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* Everything in the keyboard tree plus the Adreno 680 as a render-only DRM
+ * device. The firmware framebuffer keeps the panel: there is deliberately no
+ * MDSS/DPU node, and the msm driver is loaded with separate_gpu_kms=1 so the
+ * GPU binds without a display subsystem.
+ *
+ * The GPU path needs none of the three things this recipe keeps disabled:
+ * the GMU votes its own rails through its private RSC (no rpmhpd consumer),
+ * the "gfx-mem" interconnect is optional and removed, and the GPU sits behind
+ * its own SMMU (iommu@2ca0000), not the apps SMMU.
+ *
+ * Unverified assumptions: the upstream zap-shader carve-out at 0x98715000
+ * suits this board's memory map, and the adreno SMMU works under this
+ * firmware's hypervisor (the apps SMMU does not, see BOOT-RESULTS.md).
+ */
+#include "kbd/sc8180xp-dell-kbd.dts"
+
+&gpucc {
+	status = "okay";
+};
+
+&adreno_smmu {
+	status = "okay";
+};
+
+&gmu {
+	status = "okay";
+};
+
+&gpu {
+	/delete-property/ interconnects;
+	/delete-property/ interconnect-names;
+	status = "okay";
+};
+
+&gpu_zap_shader {
+	/* qcdxkmsuc8180.mbn from this laptop's Windows driver store; it is
+	 * signed for this OEM, so the generic sc8180x one will not load.
+	 */
+	firmware-name = "qcom/sc8180x/DELL/3420/qcdxkmsuc8180.mbn";
+};

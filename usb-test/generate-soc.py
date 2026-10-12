@@ -40,6 +40,8 @@ print('};\nfirmware {')
 print(node('scm'))
 print('};\nreserved-memory { #address-cells = <2>; #size-cells = <2>; ranges;')
 print(node('aop_cmd_db'))
+# Zap shader carve-out; only the GPU board file references it.
+print(node('gpu_mem'))
 print('};')
 for label in ('mc_virt', 'camnoc_virt', 'qup_virt'):
     print(node(label))
@@ -50,13 +52,15 @@ for label in ('gcc', 'config_noc', 'system_noc', 'aggre1_noc', 'aggre2_noc',
               'usb_mp_qmpphy0', 'usb_mp_qmpphy1', 'usb_mp',
               'usb_prim_hsphy', 'usb_sec_hsphy', 'usb_prim', 'usb_sec',
               'pcie2', 'pcie2_phy', 'tlmm', 'qupv3_id_0',
-              'pcie0', 'pcie0_phy'):
+              'pcie0', 'pcie0_phy',
+              'gpucc', 'adreno_smmu', 'gmu', 'gpu'):
     text = node(label)
-    if label == 'tlmm':
-        # Enabled upstream by default. Keep it off unless a board file opts in:
-        # probing it without this board's reserved GPIO ranges can fault.
-        cut = text.rindex('}')
-        text = text[:cut] + 'status = "disabled";\n' + text[cut:]
+    if label in ('tlmm', 'gpucc', 'adreno_smmu', 'gmu'):
+        # Enabled upstream by default. Keep them off unless a board file opts
+        # in: TLMM needs this board's reserved GPIO ranges, and the GPU blocks
+        # touch clocks, power domains and a second SMMU.
+        cut = text.index('{') + 1
+        text = text[:cut] + '\nstatus = "disabled";\n' + text[cut:]
     if label in ('usb_prim', 'usb_sec'):
         # The Type-C controllers reference the QMP combo PHYs (SuperSpeed and
         # DisplayPort), which are not extracted. Slice them down to USB2 only:

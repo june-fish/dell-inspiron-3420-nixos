@@ -21,13 +21,13 @@ let
   # Kernel and systemd stay quiet on the console and dell-dark blanks it. The
   # log is still mirrored to the stick by dell-rawlog. Set to "" to get the
   # boot text back for filming.
-  darkParams = " dell.dark=1 loglevel=1 systemd.show_status=false";
-  testDtb = "sc8180xp-dell-kbd.dtb";
+  darkParams = "";
+  testDtb = "sc8180xp-dell-gpu.dtb";
   liveEntry = id: title: dtb: extra: ''
     menuentry '${title}' --id ${id} {
       echo 'Dell live NixOS: ${id}, device tree ${dtb}, kernel ${kernelId}'
       echo 'Loading kernel and a large initrd; this can take a minute or two...'
-      linux /boot/Image ${init} ${params} pcie_aspm=off i2c_qcom_geni.no_dma=1 dell.dt=${id}${extra}${darkParams}
+      linux /boot/Image ${init} ${params} pcie_aspm=off i2c_qcom_geni.no_dma=1 msm.separate_gpu_kms=1 modprobe.blacklist=msm dell.dt=${id}${extra}${darkParams}
       devicetree /boot/dtb/${dtb}
       initrd /boot/initrd
     }
@@ -50,6 +50,7 @@ let
     ${liveEntry "test" "Dell live NixOS, device tree under test" testDtb ""}
     ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB, NVMe, Wi-Fi, keyboard, touchpad)" dtbName ""}
     ${liveEntry "test-verbose" "Dell live NixOS, test device tree, verbose" testDtb " keep_bootcon ignore_loglevel"}
+    ${liveEntry "x4" "Dell live NixOS, NVMe four-lane test" "sc8180xp-dell-x4.dtb" ""}
   '');
 in {
   imports = [ "${modulesPath}/installer/netboot/netboot-minimal.nix" ];
@@ -84,11 +85,13 @@ in {
       src=${pkgs.linux-firmware}/lib/firmware
       mkdir -p $out/lib/firmware
       cd $src
-      for f in ath11k/QCA6390 qca/htbtfw20.tlv* qca/htnv20.bin* rtl_nic/rtl8156*; do
+      for f in ath11k/QCA6390 qca/htbtfw20.tlv* qca/htnv20.bin* rtl_nic/rtl8156* qcom/a680_sqe.fw* qcom/a680_gmu.bin*; do
         [ -e "$f" ] || { echo "missing firmware: $f" >&2; exit 1; }
         cp -rL --parents "$f" $out/lib/firmware/
         chmod -R u+w $out/lib/firmware
       done
+      # board-2.bin has no entry for this card (board id 0x17); see firmware/README.md.
+      cp ${./firmware/ath11k-QCA6390-hw2.0-board.bin} $out/lib/firmware/ath11k/QCA6390/hw2.0/board.bin
       find $out -type f | sort
     '')
   ];
@@ -143,18 +146,22 @@ in {
     '';
   };
 
-  # linux-firmware's board-2.bin has no entry for this QCA6390 (board id
-  # 0x17), so ath11k needs a board.bin. The right one is bdwlan.elf in the
-  # laptop's own Windows driver store (the INF sets BDFileName to it). It is
-  # Qualcomm's file, so it is not copied into this repository: fetch it at
-  # boot from the Windows partition, mounted read-only, into a RAM-only
-  # firmware directory, then re-probe the card.
-  systemd.services.dell-wlan-board = {
-    description = "Borrow the WLAN board file from the Windows partition";
+  # The GPU needs its zap shader, which is signed per OEM and exists only in
+  # this laptop's Windows driver store. It is not copied into the repository:
+  # fetch it at boot from the Windows partition (mounted read-only) into a
+  # RAM-only firmware directory, then load the msm driver, which is kept from
+  # auto-loading by modprobe.blacklist=msm so that it cannot ask for the file
+  # too early. Does nothing unless the device tree enables the GPU.
+  systemd.services.dell-gpu-firmware = {
+    description = "Fetch the GPU zap shader from the Windows partition and load msm";
     wantedBy = [ "multi-user.target" ];
-    path = with pkgs; [ coreutils util-linux findutils ];
+    path = with pkgs; [ coreutils util-linux findutils kmod ];
     serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
     script = ''
+      st=/proc/device-tree/soc/gpu@2c00000/status
+      if [ ! -e "$st" ] || [ "$(tr -d '\0' < "$st")" != okay ]; then
+        echo "GPU not enabled in this device tree"; exit 0
+      fi
       dev=
       for i in $(seq 1 30); do
         dev=$(lsblk -rno PATH,FSTYPE,LABEL | while read -r p t l; do
@@ -166,24 +173,18 @@ in {
       mkdir -p /run/dell-win /run/dell-fw
       mount -t ntfs3 -o ro "$dev" /run/dell-win
       trap 'umount /run/dell-win 2>/dev/null || true' EXIT
-      bd=$(find /run/dell-win/Windows/System32/DriverStore/FileRepository -maxdepth 2 -ipath '*qcwlan6800*' -name bdwlan.elf | head -n 1)
-      if [ -n "$bd" ]; then
-        # Real copies: the top-level entries are symlinks into the store.
-        cp -rL /run/current-system/firmware/. /run/dell-fw/
-        chmod -R u+w /run/dell-fw
-        mkdir -p /run/dell-fw/ath11k/QCA6390/hw2.0
-        cp "$bd" /run/dell-fw/ath11k/QCA6390/hw2.0/board.bin
-      fi
+      zap=$(find /run/dell-win/Windows/System32/DriverStore/FileRepository -maxdepth 2 -ipath '*qcdx8180*' -name qcdxkmsuc8180.mbn | head -n 1)
+      if [ -z "$zap" ]; then echo "qcdxkmsuc8180.mbn not found"; exit 0; fi
+      # Real copies: the top-level entries are symlinks into the store.
+      cp -rL /run/current-system/firmware/. /run/dell-fw/
+      chmod -R u+w /run/dell-fw
+      mkdir -p /run/dell-fw/qcom/sc8180x/DELL/3420
+      cp "$zap" /run/dell-fw/qcom/sc8180x/DELL/3420/qcdxkmsuc8180.mbn
       umount /run/dell-win || true
-      if [ -z "$bd" ]; then echo "bdwlan.elf not found"; exit 0; fi
       echo -n /run/dell-fw > /sys/module/firmware_class/parameters/path
-      for d in /sys/bus/pci/devices/*; do
-        if [ "$(cat "$d/vendor"):$(cat "$d/device")" != 0x17cb:0x1101 ]; then continue; fi
-        id=''${d##*/}
-        if [ -e "$d/driver" ]; then echo "$id" > "$d/driver/unbind" || true; fi
-        sleep 1
-        echo "$id" > /sys/bus/pci/drivers/ath11k_pci/bind || true
-      done
+      sync
+      sleep 3
+      modprobe msm
     '';
   };
 
@@ -249,7 +250,7 @@ in {
     grub-script-check efi/EFI/BOOT/grub.cfg
     touch efi/EFI/dell-live
     cp ${kernel}/Image efi/boot/Image
-    cp ${usbDtbs}/${dtbName} ${usbDtbs}/${testDtb} efi/boot/dtb/
+    cp ${usbDtbs}/${dtbName} ${usbDtbs}/${testDtb} ${usbDtbs}/sc8180xp-dell-x4.dtb efi/boot/dtb/
     grub-editenv efi/EFI/BOOT/grubenv create
     grub-editenv efi/EFI/BOOT/grubenv set rotate=0
     cp ${config.system.build.netbootRamdisk}/initrd efi/boot/initrd
