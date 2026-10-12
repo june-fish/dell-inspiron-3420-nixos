@@ -57,9 +57,10 @@ for label in ('gcc', 'config_noc', 'system_noc', 'aggre1_noc', 'aggre2_noc',
               'usb_prim_hsphy', 'usb_sec_hsphy', 'usb_prim', 'usb_sec',
               'pcie2', 'pcie2_phy', 'tlmm', 'qupv3_id_0',
               'pcie0', 'pcie0_phy',
-              'gpucc', 'adreno_smmu', 'gmu', 'gpu', 'tcsr_mutex'):
+              'gpucc', 'adreno_smmu', 'gmu', 'gpu', 'tcsr_mutex',
+              'cpufreq_hw'):
     text = node(label)
-    if label in ('tlmm', 'gpucc', 'adreno_smmu', 'gmu', 'tcsr_mutex'):
+    if label in ('tlmm', 'gpucc', 'adreno_smmu', 'gmu', 'tcsr_mutex', 'cpufreq_hw'):
         # Enabled upstream by default. Keep them off unless a board file opts
         # in: TLMM needs this board's reserved GPIO ranges, and the GPU blocks
         # touch clocks, power domains and a second SMMU.

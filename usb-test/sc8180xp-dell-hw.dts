@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* GPU tree plus CPU frequency scaling and the lid switch.
+ *
+ * cpufreq: the SoC's hardware DCVS block (cpufreq@18323000). Only the
+ * frequency domain is described; the upstream CPU nodes also carry OPP
+ * tables with interconnect (OSM L3, DDR) votes and PSCI power domains,
+ * which this recipe cannot use, so those are left out. Without them the
+ * driver takes the frequency table from the hardware lookup table.
+ *
+ * Lid: DSDT LID0/LIDR is a GpioIo on TLMM 0x79 (121), as on Primus.
+ */
+#include "sc8180xp-dell-gpu.dts"
+#include <dt-bindings/input/input.h>
+
+/ {
+	gpio-keys {
+		compatible = "gpio-keys";
+
+		lid-switch {
+			label = "lid";
+			gpios = <&tlmm 121 GPIO_ACTIVE_LOW>;
+			linux,input-type = <EV_SW>;
+			linux,code = <SW_LID>;
+		};
+	};
+};
+
+&cpufreq_hw {
+	status = "okay";
+};
+
+&cpu0 { qcom,freq-domain = <&cpufreq_hw 0>; clocks = <&cpufreq_hw 0>; capacity-dmips-mhz = <602>; };
+&cpu1 { qcom,freq-domain = <&cpufreq_hw 0>; clocks = <&cpufreq_hw 0>; capacity-dmips-mhz = <602>; };
+&cpu2 { qcom,freq-domain = <&cpufreq_hw 0>; clocks = <&cpufreq_hw 0>; capacity-dmips-mhz = <602>; };
+&cpu3 { qcom,freq-domain = <&cpufreq_hw 0>; clocks = <&cpufreq_hw 0>; capacity-dmips-mhz = <602>; };
+&cpu4 { qcom,freq-domain = <&cpufreq_hw 1>; clocks = <&cpufreq_hw 1>; capacity-dmips-mhz = <1024>; };
+&cpu5 { qcom,freq-domain = <&cpufreq_hw 1>; clocks = <&cpufreq_hw 1>; capacity-dmips-mhz = <1024>; };
+&cpu6 { qcom,freq-domain = <&cpufreq_hw 1>; clocks = <&cpufreq_hw 1>; capacity-dmips-mhz = <1024>; };
+&cpu7 { qcom,freq-domain = <&cpufreq_hw 1>; clocks = <&cpufreq_hw 1>; capacity-dmips-mhz = <1024>; };

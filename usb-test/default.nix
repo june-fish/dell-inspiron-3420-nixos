@@ -360,4 +360,46 @@ pkgs.runCommand "dell-usb-test-dtb" {
   test "$(fdtget -t s $c /soc/iommu@2ca0000 status)" = okay
   ! fdtget $c /soc/gpu@2c00000 interconnects 2>/dev/null
   test "$(fdtget -t s $out/sc8180xp-dell-kbd.dtb /soc/iommu@2ca0000 status)" = disabled
+  # GPU tree plus cpufreq and the lid switch
+  # (usb-lean-nosmmu): no interconnect providers, no BCM voter, no rpmhpd, no
+  # SMMU. Built from its own source so every earlier variant stays unchanged.
+  ${pkgs.buildPackages.gcc}/bin/${pkgs.stdenv.cc.targetPrefix}gcc -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
+    -I . -I ${./.} -I "$soc" -I ${kernelSource}/include \
+    ${./sc8180xp-dell-hw.dts} > hw.dts
+  c=$out/sc8180xp-dell-hw.dtb
+  dtc -I dts -O dtb -o $c hw.dts
+  for node in /interconnect-mc-virt /interconnect-camnoc-virt /interconnect-qup-virt \
+              /soc/interconnect@1500000 /soc/interconnect@1620000 /soc/interconnect@16e0000 \
+              /soc/interconnect@1700000 /soc/interconnect@1720000 /soc/interconnect@1740000 \
+              /soc/interconnect@9680000 /soc/rsc@18200000/bcm-voter \
+              /soc/rsc@18200000/power-controller /soc/iommu@15000000; do
+    fdtput -t s $c "$node" status disabled
+  done
+  fdtput -d $c /soc/clock-controller@100000 power-domains
+  for u in a4f8800 a6f8800 a8f8800; do
+    fdtput -d $c /soc/usb@$u interconnects
+    fdtput -d $c /soc/usb@$u interconnect-names
+  done
+  fdtput -d $c /soc/usb@a4f8800/usb@a400000 iommus
+  fdtput -d $c /soc/usb@a6f8800/usb@a600000 iommus
+  fdtput -d $c /soc/usb@a8f8800/usb@a800000 iommus
+  # The USB-A half must be byte-for-byte the tested recipe.
+  for prop in status dr_mode maximum-speed; do
+    test "$(fdtget -t s $c /soc/usb@a4f8800/usb@a400000 $prop 2>/dev/null || echo okay)" = \
+         "$(fdtget -t s $out/sc8180xp-dell-usb-lean-nosmmu.dtb /soc/usb@a4f8800/usb@a400000 $prop 2>/dev/null || echo okay)"
+  done
+  test "$(fdtget -t s $c /soc/usb@a6f8800 status)" = okay
+  test "$(fdtget -t s $c /soc/usb@a8f8800 status)" = okay
+  fdtput -d $c /soc/pcie@1c18000 interconnects
+  fdtput -d $c /soc/pcie@1c18000 interconnect-names
+  fdtput -d $c /soc/pcie@1c18000 iommu-map
+  test "$(fdtget -t s $c /soc/pcie@1c18000 status)" = okay
+  test "$(fdtget -t s $c /soc/phy@1c1c000 status)" = okay
+  test "$(fdtget -t s $c /soc/pcie@1c00000 status)" = okay
+  ! fdtget $c /soc/pcie@1c00000 iommu-map 2>/dev/null
+  test "$(fdtget -t s $c /soc/gpu@2c00000 status)" = okay
+  test "$(fdtget -t s $c /soc/iommu@2ca0000 status)" = okay
+  ! fdtget $c /soc/gpu@2c00000 interconnects 2>/dev/null
+  test "$(fdtget -t s $c /soc/cpufreq@18323000 status)" = okay
+  test "$(fdtget -t s $out/sc8180xp-dell-gpu.dtb /soc/cpufreq@18323000 status)" = disabled
 ''
