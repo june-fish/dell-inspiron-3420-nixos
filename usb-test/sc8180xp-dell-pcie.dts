@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* usbc plus PCIe port 2, where the internal NVMe SSD is expected.
+ *
+ * DSDT: STOR == 0 disables both UFS hosts; PRP0 and PRP2 are 1. PCI2 is at
+ * 0x70000000 (upstream pcie2@1c18000) and its PEP D0 state votes L3C 1.2 V
+ * and L5E 0.88 V, pcie_2_gdsc, the pcie_2 clocks, drives TLMM 139 and 53
+ * high and then releases TLMM 176 (PERST#). PCI0 additionally votes the
+ * S5A/S6C/S7C rails and an RF clock, i.e. it is the WLAN port; not enabled.
+ *
+ * Firmware leaves pcie_2_gdsc on. This first attempt deliberately has no
+ * pin controller: this board's TrustZone-reserved GPIO ranges are unknown,
+ * and registering TLMM without them can fault. So PERST# and the two power
+ * enables stay exactly as firmware left them.
+ */
+#include "sc8180xp-dell-usbc.dts"
+
+&pcie2 {
+	status = "okay";
+};
+
+&pcie2_phy {
+	vdda-phy-supply = <&vreg_l5e>;
+	vdda-pll-supply = <&vreg_l3c>;
+	status = "okay";
+};

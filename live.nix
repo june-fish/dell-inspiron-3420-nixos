@@ -7,8 +7,8 @@
 let
   usbDtbs = import ./usb-test { inherit pkgs kernelSource; };
   # The one configuration that enumerated a keyboard with the panel alive
-  # (dellboot25). See BOOT-RESULTS.md.
-  dtbName = "sc8180xp-dell-usb-lean-nosmmu.dtb";
+  # (USB-A since dellboot25, Type-C since the first live boots). See BOOT-RESULTS.md.
+  dtbName = "sc8180xp-dell-usbc.dtb";
   grubEfi = config.system.build.dellLiveEfi;
   kernel = config.boot.kernelPackages.kernel;
   kernelId = builtins.substring 0 8 (baseNameOf kernel);
@@ -17,7 +17,7 @@ let
   # No keyboard works in GRUB, so the menu cannot be driven by hand. Alternate
   # on every power-on between the device tree under test and the last one known
   # to work, so a bad experiment costs one power cycle, not a reflash.
-  testDtb = "sc8180xp-dell-usbc.dtb";
+  testDtb = "sc8180xp-dell-pcie.dtb";
   liveEntry = id: title: dtb: extra: ''
     menuentry '${title}' --id ${id} {
       echo 'Dell live NixOS: ${id}, device tree ${dtb}, kernel ${kernelId}'
@@ -43,7 +43,7 @@ let
     save_env rotate
 
     ${liveEntry "test" "Dell live NixOS, device tree under test" testDtb ""}
-    ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB-A only)" dtbName ""}
+    ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB-A + USB-C)" dtbName ""}
     ${liveEntry "test-verbose" "Dell live NixOS, test device tree, verbose" testDtb " keep_bootcon ignore_loglevel"}
   '');
 in {

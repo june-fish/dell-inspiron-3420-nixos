@@ -48,7 +48,8 @@ for label in ('gcc', 'config_noc', 'system_noc', 'aggre1_noc', 'aggre2_noc',
               'compute_noc', 'mmss_noc', 'gem_noc', 'pdc', 'apps_smmu',
               'apps_rsc', 'usb_mp_hsphy0', 'usb_mp_hsphy1',
               'usb_mp_qmpphy0', 'usb_mp_qmpphy1', 'usb_mp',
-              'usb_prim_hsphy', 'usb_sec_hsphy', 'usb_prim', 'usb_sec'):
+              'usb_prim_hsphy', 'usb_sec_hsphy', 'usb_prim', 'usb_sec',
+              'pcie2', 'pcie2_phy'):
     text = node(label)
     if label in ('usb_prim', 'usb_sec'):
         # The Type-C controllers reference the QMP combo PHYs (SuperSpeed and
