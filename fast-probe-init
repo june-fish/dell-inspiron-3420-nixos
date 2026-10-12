@@ -45,15 +45,34 @@ case " $(cat /proc/cmdline) " in
         printf '%s: %s\n' "${d##*/}" "$(cat "$p")"
       done
     }
-    echo '--- xHCI ports at start ---'; ports
+    # dellboot24: port 1 reads 0x00000ae1 (connected, powered, link Polling,
+    # not enabled) before and after the wait, and the kernel never logs a new
+    # device or an error. The root hub therefore sees the keyboard but never
+    # finishes resetting/addressing it. Show the controller's own status
+    # (HSE/halted bits) and turn on the two otherwise-silent command-timeout
+    # messages, then ask the kernel which tasks are blocked.
+    regs() {
+      for r in /sys/kernel/debug/usb/xhci/*/reg-op; do
+        [ -r "$r" ] && grep -E 'USBCMD|USBSTS|CRCR' "$r"
+      done
+    }
+    ctl=/sys/kernel/debug/dynamic_debug/control
+    if [ -w "$ctl" ]; then
+      echo 'func xhci_handle_command_timeout +p' > "$ctl"
+      echo 'func xhci_handle_stopped_cmd_ring +p' > "$ctl"
+    fi
+    echo '--- xHCI ports at start ---'; ports; regs
     echo '--- deferred devices ---'; cat /sys/kernel/debug/devices_deferred 2>/dev/null
     i=0
-    while [ "$i" -lt 14 ]; do
+    while [ "$i" -lt 12 ]; do
       printf 'tick %s up ' "$i"; cat /proc/uptime
       sleep 1
       i=$((i + 1))
     done
-    echo '--- xHCI ports after wait ---'; ports
+    echo '--- blocked tasks ---'
+    echo w > /proc/sysrq-trigger 2>/dev/null
+    sleep 1
+    echo '--- xHCI ports after wait ---'; ports; regs
     # usb-lean stopped dead after printing usb1's ids, i.e. while reading its
     # "product" attribute -- that read goes to the device and can block when
     # DMA is not working. List names first (pure sysfs, cannot block), then
@@ -72,9 +91,14 @@ case " $(cat /proc/cmdline) " in
     done
     echo '--- USB listing complete ---'
     ;;
+  *)
+    # Only for non-USB entries: on dellboot24 this tail scrolled the port dump
+    # off screen within a single video frame, and the console already shows
+    # kernel messages live.
+    echo '--- recent kernel messages ---'
+    dmesg | tail -n 60
+    ;;
 esac
-echo '--- recent kernel messages ---'
-dmesg | tail -n 60
 # When the display dies mid-boot the console tells us nothing, so give this
 # probe one signal that does not need the panel: if dell.poweroff=<sec> is set,
 # hold that long and then power down. A machine that powers itself off reached

@@ -8,7 +8,7 @@ let
     cp ${pkgs.pkgsStatic.busybox}/bin/busybox tree/bin/busybox
     cp ${./fast-probe-init} tree/init
     chmod 755 tree/init tree/bin/busybox
-    for cmd in sh mount mkdir cat echo sleep dmesg tail basename poweroff reboot; do
+    for cmd in sh mount mkdir cat echo sleep dmesg tail basename grep poweroff reboot; do
       ln -s busybox tree/bin/$cmd
     done
     ( cd tree && find . -print0 | cpio --null -o -H newc 2>/dev/null ) | gzip -n -1 > $out
@@ -135,10 +135,10 @@ let
   # Both display causes are solved; the remaining question is USB DMA. Two
   # slots only, so each power-cycle alternates between the two candidates
   # rather than spending a boot on an already-answered isolation test.
-  # usb-lean again with port registers and per-second ticks; rsc-bare with the
-  # long hold as the control for "does a plain survivor outlive the 10 s
-  # deferred-probe timeout"; nosmmu last.
-  rotation = [ "usb-lean" "rsc-bare" "usb-lean-nosmmu" ];
+  # dellboot24 answered the rsc-bare control (it outlives the deferred-probe
+  # timeout and powers itself off), so it is out of the rotation. nosmmu goes
+  # first: usb-lean's only kernel complaint is an SMMU context fault.
+  rotation = [ "usb-lean-nosmmu" "usb-lean" ];
   rotateStep = i: id: let next = toString (if i + 1 < builtins.length rotation then i + 1 else 0); in ''
     ${if i == 0 then "if" else "elif"} [ "$rotate" = "${toString i}" ]; then
       set default=${id}
