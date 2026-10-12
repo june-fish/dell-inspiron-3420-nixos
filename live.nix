@@ -79,13 +79,17 @@ in {
   hardware.enableRedistributableFirmware = lib.mkForce false;
   hardware.enableAllHardware = lib.mkForce false;
   # Only what this machine has been seen to ask for: the QCA6390 WLAN/BT
-  # card on PCIe port 0 and the Realtek USB Ethernet adapter's patch file.
+  # card on PCIe port 0, the Realtek USB Ethernet adapter's patch file, and
+  # the Adreno 680's microcode (it uses a630_sqe.fw and a640_gmu.bin).
   hardware.firmware = [
     (pkgs.runCommand "dell-3420-firmware" { } ''
       src=${pkgs.linux-firmware}/lib/firmware
+      # stdenv sets nullglob, which would silently skip a pattern that matches
+      # nothing (as happened with the non-existent a680_* names).
+      shopt -u nullglob
       mkdir -p $out/lib/firmware
       cd $src
-      for f in ath11k/QCA6390 qca/htbtfw20.tlv* qca/htnv20.bin* rtl_nic/rtl8156* qcom/a680_sqe.fw* qcom/a680_gmu.bin*; do
+      for f in ath11k/QCA6390 qca/htbtfw20.tlv* qca/htnv20.bin* rtl_nic/rtl8156* qcom/a630_sqe.fw* qcom/a640_gmu.bin*; do
         [ -e "$f" ] || { echo "missing firmware: $f" >&2; exit 1; }
         cp -rL --parents "$f" $out/lib/firmware/
         chmod -R u+w $out/lib/firmware

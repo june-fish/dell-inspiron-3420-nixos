@@ -42,6 +42,10 @@ print('};\nreserved-memory { #address-cells = <2>; #size-cells = <2>; ranges;')
 print(node('aop_cmd_db'))
 # Zap shader carve-out; only the GPU board file references it.
 print(node('gpu_mem'))
+# SMEM (the GPU driver's UBWC lookup needs it); disabled unless a board opts in.
+_smem = node('smem_mem')
+_cut = _smem.index('{') + 1
+print(_smem[:_cut] + '\nstatus = "disabled";\n' + _smem[_cut:])
 print('};')
 for label in ('mc_virt', 'camnoc_virt', 'qup_virt'):
     print(node(label))
@@ -53,9 +57,9 @@ for label in ('gcc', 'config_noc', 'system_noc', 'aggre1_noc', 'aggre2_noc',
               'usb_prim_hsphy', 'usb_sec_hsphy', 'usb_prim', 'usb_sec',
               'pcie2', 'pcie2_phy', 'tlmm', 'qupv3_id_0',
               'pcie0', 'pcie0_phy',
-              'gpucc', 'adreno_smmu', 'gmu', 'gpu'):
+              'gpucc', 'adreno_smmu', 'gmu', 'gpu', 'tcsr_mutex'):
     text = node(label)
-    if label in ('tlmm', 'gpucc', 'adreno_smmu', 'gmu'):
+    if label in ('tlmm', 'gpucc', 'adreno_smmu', 'gmu', 'tcsr_mutex'):
         # Enabled upstream by default. Keep them off unless a board file opts
         # in: TLMM needs this board's reserved GPIO ranges, and the GPU blocks
         # touch clocks, power domains and a second SMMU.

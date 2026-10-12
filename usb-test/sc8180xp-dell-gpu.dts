@@ -15,6 +15,18 @@
  */
 #include "kbd/sc8180xp-dell-kbd.dts"
 
+/* adreno's UBWC lookup returns -EPROBE_DEFER until SMEM is up ("failed to
+ * load adreno gpu" with no other message). 0x86000000 lies inside a region
+ * this firmware reserves (85ff0000-861fffff), as on the reference boards.
+ */
+&smem_mem {
+	status = "okay";
+};
+
+&tcsr_mutex {
+	status = "okay";
+};
+
 &gpucc {
 	status = "okay";
 };
