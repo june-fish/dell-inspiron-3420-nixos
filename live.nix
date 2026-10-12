@@ -8,7 +8,7 @@ let
   usbDtbs = import ./usb-test { inherit pkgs kernelSource; };
   # The one configuration that enumerated a keyboard with the panel alive
   # (USB-A since dellboot25, Type-C since the first live boots). See BOOT-RESULTS.md.
-  dtbName = "sc8180xp-dell-pcie.dtb";
+  dtbName = "sc8180xp-dell-kbd.dtb";
   grubEfi = config.system.build.dellLiveEfi;
   kernel = config.boot.kernelPackages.kernel;
   kernelId = builtins.substring 0 8 (baseNameOf kernel);
@@ -48,7 +48,7 @@ let
     save_env rotate
 
     ${liveEntry "test" "Dell live NixOS, device tree under test" testDtb ""}
-    ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB-A, USB-C, NVMe)" dtbName ""}
+    ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB, NVMe, Wi-Fi, keyboard, touchpad)" dtbName ""}
     ${liveEntry "test-verbose" "Dell live NixOS, test device tree, verbose" testDtb " keep_bootcon ignore_loglevel"}
   '');
 in {
@@ -139,6 +139,47 @@ in {
           fi
         fi
         sleep 2
+      done
+    '';
+  };
+
+  # linux-firmware's board-2.bin has no entry for this QCA6390 (board id
+  # 0x17), so ath11k needs a board.bin. The right one is bdwlan.elf in the
+  # laptop's own Windows driver store (the INF sets BDFileName to it). It is
+  # Qualcomm's file, so it is not copied into this repository: fetch it at
+  # boot from the Windows partition, mounted read-only, into a RAM-only
+  # firmware directory, then re-probe the card.
+  systemd.services.dell-wlan-board = {
+    description = "Borrow the WLAN board file from the Windows partition";
+    wantedBy = [ "multi-user.target" ];
+    path = with pkgs; [ coreutils util-linux findutils ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    script = ''
+      dev=
+      for i in $(seq 1 30); do
+        dev=$(lsblk -rno PATH,FSTYPE,LABEL | while read -r p t l; do
+          [ "$t" = ntfs ] && [ "$l" = OS ] && echo "$p" && break; done)
+        [ -n "$dev" ] && break
+        sleep 1
+      done
+      [ -n "$dev" ] || { echo "no Windows partition found"; exit 0; }
+      mkdir -p /run/dell-win /run/dell-fw
+      mount -t ntfs3 -o ro "$dev" /run/dell-win
+      bd=$(find /run/dell-win/Windows/System32/DriverStore/FileRepository -maxdepth 2 -ipath '*qcwlan6800*' -name bdwlan.elf | head -n 1)
+      if [ -n "$bd" ]; then
+        cp -rs /run/current-system/firmware/. /run/dell-fw/
+        mkdir -p /run/dell-fw/ath11k/QCA6390/hw2.0
+        cp "$bd" /run/dell-fw/ath11k/QCA6390/hw2.0/board.bin
+      fi
+      umount /run/dell-win
+      [ -n "$bd" ] || { echo "bdwlan.elf not found"; exit 0; }
+      echo -n /run/dell-fw > /sys/module/firmware_class/parameters/path
+      for d in /sys/bus/pci/devices/*; do
+        [ "$(cat "$d/vendor"):$(cat "$d/device")" = 0x17cb:0x1101 ] || continue
+        id=''${d##*/}
+        [ -e "$d/driver" ] && echo "$id" > "$d/driver/unbind" || true
+        sleep 1
+        echo "$id" > /sys/bus/pci/drivers/ath11k_pci/bind || true
       done
     '';
   };
