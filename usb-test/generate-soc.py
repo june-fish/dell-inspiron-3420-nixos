@@ -58,7 +58,7 @@ for label in ('gcc', 'config_noc', 'system_noc', 'aggre1_noc', 'aggre2_noc',
               'pcie2', 'pcie2_phy', 'tlmm', 'qupv3_id_0',
               'pcie0', 'pcie0_phy',
               'gpucc', 'adreno_smmu', 'gmu', 'gpu', 'tcsr_mutex',
-              'cpufreq_hw'):
+              'cpufreq_hw', 'qupv3_id_2'):
     text = node(label)
     if label in ('tlmm', 'gpucc', 'adreno_smmu', 'gmu', 'tcsr_mutex', 'cpufreq_hw'):
         # Enabled upstream by default. Keep them off unless a board file opts

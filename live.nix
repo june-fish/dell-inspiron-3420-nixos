@@ -22,12 +22,12 @@ let
   # log is still mirrored to the stick by dell-rawlog. Set to "" to get the
   # boot text back for filming.
   darkParams = "";
-  testDtb = "sc8180xp-dell-hw.dtb";
+  testDtb = "sc8180xp-dell-bt.dtb";
   liveEntry = id: title: dtb: extra: ''
     menuentry '${title}' --id ${id} {
       echo 'Dell live NixOS: ${id}, device tree ${dtb}, kernel ${kernelId}'
       echo 'Loading kernel and a large initrd; this can take a minute or two...'
-      linux /boot/Image ${init} ${params} pcie_aspm=off i2c_qcom_geni.no_dma=1 msm.separate_gpu_kms=1 modprobe.blacklist=msm dell.dt=${id}${extra}${darkParams}
+      linux /boot/Image ${init} ${params} pcie_aspm=off msm.separate_gpu_kms=1 modprobe.blacklist=msm dell.dt=${id}${extra}${darkParams}
       devicetree /boot/dtb/${dtb}
       initrd /boot/initrd
     }
@@ -48,7 +48,7 @@ let
     save_env rotate
 
     ${liveEntry "test" "Dell live NixOS, device tree under test" testDtb ""}
-    ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB, NVMe, Wi-Fi, keyboard, touchpad, GPU)" dtbName ""}
+    ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB, NVMe, Wi-Fi, keyboard, touchpad, GPU)" dtbName " i2c_qcom_geni.no_dma=1"}
     ${liveEntry "test-verbose" "Dell live NixOS, test device tree, verbose" testDtb " keep_bootcon ignore_loglevel"}
   '');
 in {

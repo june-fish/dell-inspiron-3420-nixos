@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* hw tree plus pass-through SMMU streams for the QUP wrappers, and Bluetooth.
+ *
+ * Read from the apps SMMU on this machine with Linux's driver not bound
+ * (sCR0 0x002f0406, ID0 0x4c017e4f, ID1 0x6000006a): it is enabled, unmatched
+ * streams fault, and firmware left eleven stream-match entries, all routed to
+ * context banks 0-5 whose SCTLR is 0xe0 (translation off):
+ *   0x6a0,0x6c0 -> cb0   0x2e0,0x300,0x000 -> cb1   0x800/0x420 (MDSS) -> cb2
+ *   0x140,0x160,0x060 (USB prim/sec/mp) -> cb3
+ *   0x1d80/0x7f (PCIe0) -> cb4   0x1d00/0x7f (PCIe2) -> cb5
+ * That is why USB, NVMe and Wi-Fi DMA work with no SMMU driver, and why DMA
+ * from the QUP wrappers (0x4c3, 0x603, 0x7a3: no entry) reset the machine.
+ * The helper below adds entries of the same kind. Verified by hand first:
+ * with 0x4c3 -> cb3 written from userspace, the 64-byte I2C DMA read that
+ * used to reset the machine works.
+ *
+ * Bluetooth: DSDT BTH0 (QCOM0471) is on \_SB.UR18 = 0x00C8C000 (upstream
+ * uart13, wrapper 2, pins 43-46 function qup13) with enable GPIO 0xAA (170).
+ * The chip is the QCA6390 found on PCIe port 0. Its supply rails are not
+ * modelled (they are on, Wi-Fi works); WLAN_EN (TLMM 169) is deliberately
+ * not given to the power sequencer so it cannot disturb Wi-Fi.
+ */
+#include "sc8180xp-dell-hw.dts"
+
+/ {
+	soc {
+		smmu-passthrough@15000000 {
+			compatible = "linux,qcom-fw-smmu-passthrough";
+			reg = <0 0x15000000 0 0x2000>;
+			/* <stream-id mask context-bank>: QUP wrappers 0, 1, 2 */
+			qcom,streams = <0x4c3 0 3>, <0x603 0 3>, <0x7a3 0 3>;
+		};
+	};
+
+	qca6390-pmu {
+		compatible = "qcom,qca6390-pmu";
+
+		pinctrl-0 = <&bt_en_state>;
+		pinctrl-names = "default";
+
+		bt-enable-gpios = <&tlmm 170 GPIO_ACTIVE_HIGH>;
+
+		regulators {
+			vreg_pmu_rfa_cmn: ldo0 { regulator-name = "vreg_pmu_rfa_cmn"; };
+			vreg_pmu_aon_0p59: ldo1 { regulator-name = "vreg_pmu_aon_0p59"; };
+			vreg_pmu_wlcx_0p8: ldo2 { regulator-name = "vreg_pmu_wlcx_0p8"; };
+			vreg_pmu_wlmx_0p85: ldo3 { regulator-name = "vreg_pmu_wlmx_0p85"; };
+			vreg_pmu_btcmx_0p85: ldo4 { regulator-name = "vreg_pmu_btcmx_0p85"; };
+			vreg_pmu_rfa_0p8: ldo5 { regulator-name = "vreg_pmu_rfa_0p8"; };
+			vreg_pmu_rfa_1p2: ldo6 { regulator-name = "vreg_pmu_rfa_1p2"; };
+			vreg_pmu_rfa_1p7: ldo7 { regulator-name = "vreg_pmu_rfa_1p7"; };
+			vreg_pmu_pcie_0p9: ldo8 { regulator-name = "vreg_pmu_pcie_0p9"; };
+			vreg_pmu_pcie_1p8: ldo9 { regulator-name = "vreg_pmu_pcie_1p8"; };
+		};
+	};
+};
+
+&tlmm {
+	bt_en_state: bt-en-state {
+		pins = "gpio170";
+		function = "gpio";
+		drive-strength = <2>;
+		output-low;
+		bias-disable;
+	};
+
+	uart13_state: uart13-state {
+		cts-pins {
+			pins = "gpio43";
+			function = "qup13";
+			bias-pull-down;
+		};
+
+		rts-tx-pins {
+			pins = "gpio44", "gpio45";
+			function = "qup13";
+			drive-strength = <2>;
+			bias-disable;
+		};
+
+		rx-pins {
+			pins = "gpio46";
+			function = "qup13";
+			bias-pull-up;
+		};
+	};
+};
+
+&qupv3_id_2 {
+	/delete-property/ iommus;
+	status = "okay";
+};
+
+&uart13 {
+	/delete-property/ interconnects;
+	/delete-property/ interconnect-names;
+	pinctrl-0 = <&uart13_state>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	bluetooth {
+		compatible = "qcom,qca6390-bt";
+
+		vddrfacmn-supply = <&vreg_pmu_rfa_cmn>;
+		vddaon-supply = <&vreg_pmu_aon_0p59>;
+		vddbtcmx-supply = <&vreg_pmu_btcmx_0p85>;
+		vddrfa0p8-supply = <&vreg_pmu_rfa_0p8>;
+		vddrfa1p2-supply = <&vreg_pmu_rfa_1p2>;
+		vddrfa1p7-supply = <&vreg_pmu_rfa_1p7>;
+	};
+};
