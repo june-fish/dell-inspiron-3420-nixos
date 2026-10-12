@@ -442,6 +442,6 @@ pkgs.runCommand "dell-usb-test-dtb" {
   test "$(fdtget -t s $c /soc/gpu@2c00000 status)" = okay
   test "$(fdtget -t s $c /soc/iommu@2ca0000 status)" = okay
   ! fdtget $c /soc/gpu@2c00000 interconnects 2>/dev/null
-  test "$(fdtget -t s $c /soc/geniqup@cc0000/serial@c8c000 status)" = okay
+  test "$(fdtget -t s $c /soc/smmu-passthrough@15000000 compatible)" = linux,qcom-fw-smmu-passthrough
   ! fdtget $c /soc/geniqup@cc0000 iommus 2>/dev/null
 ''
