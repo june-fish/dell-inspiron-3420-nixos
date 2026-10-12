@@ -86,6 +86,14 @@ let
     { id = "usb-noicc"; title = "Dell fast: USB2 host, no interconnect/BCM voter";
       dtb = "sc8180xp-dell-usb-noicc.dtb";
       extra = "arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 dell.usbtest=1"; }
+    { id = "rsc-pd-only"; title = "Dell fast: isolation (RSC + rpmhpd only)";
+      dtb = "sc8180xp-dell-rsc-pd-only.dtb"; }
+    { id = "rsc-reg-only"; title = "Dell fast: isolation (RSC + regulators only)";
+      dtb = "sc8180xp-dell-rsc-reg-only.dtb"; }
+    # Both known causes removed: no interconnect path, no RPMh power domains.
+    { id = "usb-lean"; title = "Dell fast: USB2 host, no interconnect, no rpmhpd";
+      dtb = "sc8180xp-dell-usb-lean.dtb";
+      extra = "arm-smmu.disable_bypass=0 usbcore.autosuspend=-1 dell.usbtest=1"; }
     # Two DT hypotheses died in a row (dellboot15, dellboot16), each costing a
     # boot. Stop guessing which node to switch off and let the kernel name the
     # culprit: initcall_debug prints "calling %pS" before every initcall and a
@@ -116,7 +124,9 @@ let
   # rsc-bare first: it reaches userspace, so it doubles as the positive control
   # and confirms the run is reproducible before the two real tests.
   # The goal shot first, then the mechanism question, then the control.
-  rotation = [ "usb-noicc" "rsc-bcm-noicc" "rsc-bare" ];
+  # Discriminator first, then the goal shot that depends on its answer, then
+  # the alternative suspect.
+  rotation = [ "rsc-pd-only" "usb-lean" "rsc-reg-only" ];
   rotateStep = i: id: let next = toString (if i + 1 < builtins.length rotation then i + 1 else 0); in ''
     ${if i == 0 then "if" else "elif"} [ "$rotate" = "${toString i}" ]; then
       set default=${id}

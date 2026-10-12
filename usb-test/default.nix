@@ -147,4 +147,28 @@ pkgs.runCommand "dell-usb-test-dtb" {
   fdtput -d $out/sc8180xp-dell-usb-noicc.dtb /soc/usb@a4f8800 interconnects
   fdtput -d $out/sc8180xp-dell-usb-noicc.dtb /soc/usb@a4f8800 interconnect-names
   python3 ${./check-dtb.py} $out/sc8180xp-dell-usb-noicc.dtb ${./IORT.dat} usb-noicc
+  # dellboot22: rsc-bcm-noicc reaches userspace, so the BCM voter is harmless
+  # without a provider to make it commit -- it needs interconnect. But
+  # usb-noicc blacks out with both the voter and the providers gone, so there
+  # is a SECOND, independent cause. Subtracting the survivors
+  # (rsc-bare, rsc-cc-only, rsc-bcm-noicc) from the failures that have no
+  # working voter path (no-icc, usb-noicc) leaves rpmhpd and the regulators.
+  # Test each additively from the surviving rsc-bare tree.
+  for child in pd reg; do
+    cp $out/sc8180xp-dell-rsc-bare.dtb $out/sc8180xp-dell-rsc-$child-only.dtb
+  done
+  fdtput -t s $out/sc8180xp-dell-rsc-pd-only.dtb /soc/rsc@18200000/power-controller status okay
+  for r in regulators-0 regulators-1 regulators-2; do
+    fdtput -t s $out/sc8180xp-dell-rsc-reg-only.dtb /soc/rsc@18200000/$r status okay
+  done
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-pd-only.dtb ${./IORT.dat} rsc-pd-only
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-reg-only.dtb ${./IORT.dat} rsc-reg-only
+  # rpmhpd is the likelier of the two: rpmhpd_sync_state() re-aggregates every
+  # domain nobody enabled down to corner 0, which is exactly the shape of
+  # "firmware's votes get dropped". If that is the second cause, this is the
+  # working USB configuration: the real host tree with both causes removed.
+  cp $out/sc8180xp-dell-usb-noicc.dtb $out/sc8180xp-dell-usb-lean.dtb
+  fdtput -t s $out/sc8180xp-dell-usb-lean.dtb /soc/rsc@18200000/power-controller status disabled
+  fdtput -d $out/sc8180xp-dell-usb-lean.dtb /soc/clock-controller@100000 power-domains
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-usb-lean.dtb ${./IORT.dat} usb-lean
 ''
