@@ -27,7 +27,7 @@ let
     menuentry '${title}' --id ${id} {
       echo 'Dell live NixOS: ${id}, device tree ${dtb}, kernel ${kernelId}'
       echo 'Loading kernel and a large initrd; this can take a minute or two...'
-      linux /boot/Image ${init} ${params} dell.dt=${id}${extra}${darkParams}
+      linux /boot/Image ${init} ${params} pcie_aspm=off dell.dt=${id}${extra}${darkParams}
       devicetree /boot/dtb/${dtb}
       initrd /boot/initrd
     }

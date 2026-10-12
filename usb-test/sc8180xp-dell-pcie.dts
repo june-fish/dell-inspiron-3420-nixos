@@ -28,6 +28,13 @@
  * CLKREQ#, not PERST#. Driving it high as a GPIO withdrew the clock request,
  * while the real PERST# (TLMM 175, as on Primus; 175/176 are the SoC's two
  * pci_e2 pins) sat low with the SSD held in reset.
+ *
+ * With the pins right the SSD is powered and requests its clock, but a x4
+ * link still does not train. Limited to one lane at Gen1 it comes up at once
+ * (Micron 2450, 1344:5411). The upstream PHY entry for this SoC describes a
+ * two-lane PHY and was never used on this four-lane port, so wider/faster
+ * links need PHY work. ASPM L1 must also stay off (pcie_aspm=off): with it
+ * the link dropped 40 ms after the NVMe queues were created.
  */
 #include "sc8180xp-dell-usbc.dts"
 
@@ -82,6 +89,8 @@
 	perst-gpios = <&tlmm 175 GPIO_ACTIVE_LOW>;
 	pinctrl-0 = <&pcie2_default_state>;
 	pinctrl-names = "default";
+	num-lanes = <1>;
+	max-link-speed = <1>;
 	vddpe-3v3-supply = <&vreg_pcie2_en_139>;
 	status = "okay";
 };
