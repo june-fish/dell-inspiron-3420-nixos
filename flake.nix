@@ -113,8 +113,11 @@
                 # Preserve the firmware GOP display. Avoid competing fb drivers.
                 DRM = yes;
                 DRM_MSM = module;
-                DRM_SIMPLEDRM = mkForce no;
-                SYSFB_SIMPLEFB = mkForce no;
+                # A desktop needs a KMS device, and there is no native display
+                # driver yet. simpledrm provides one on top of the firmware
+                # framebuffer (replacing efifb, which is fbdev only).
+                DRM_SIMPLEDRM = yes;
+                SYSFB_SIMPLEFB = yes;
                 FB = yes;
                 FB_EFI = yes;
 
