@@ -7,14 +7,26 @@
  * high and then releases TLMM 176 (PERST#). PCI0 additionally votes the
  * S5A/S6C/S7C rails and an RF clock, i.e. it is the WLAN port; not enabled.
  *
- * Firmware leaves pcie_2_gdsc on. This first attempt deliberately has no
- * pin controller: this board's TrustZone-reserved GPIO ranges are unknown,
- * and registering TLMM without them can fault. So PERST# and the two power
- * enables stay exactly as firmware left them.
+ * First attempt, with no pin controller and PERST# left as firmware had it:
+ * the root port enumerates but the link stays down ("Device found, but not
+ * active", LnkSta 2.5GT/s x1). The controller and PHY were reset under an
+ * endpoint that was not, so give the driver PERST#.
+ *
+ * This board's TrustZone-reserved GPIO ranges are not known. The two other
+ * SC8180X laptops upstream (Primus, Flex 5G) both reserve 0-3, 47-50 and
+ * 126-129; assume the same. The two power-enable GPIOs are not touched.
  */
 #include "sc8180xp-dell-usbc.dts"
 
+#include <dt-bindings/gpio/gpio.h>
+
+&tlmm {
+	gpio-reserved-ranges = <0 4>, <47 4>, <126 4>;
+	status = "okay";
+};
+
 &pcie2 {
+	perst-gpios = <&tlmm 176 GPIO_ACTIVE_LOW>;
 	status = "okay";
 };
 

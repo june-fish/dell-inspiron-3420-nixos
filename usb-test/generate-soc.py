@@ -49,8 +49,13 @@ for label in ('gcc', 'config_noc', 'system_noc', 'aggre1_noc', 'aggre2_noc',
               'apps_rsc', 'usb_mp_hsphy0', 'usb_mp_hsphy1',
               'usb_mp_qmpphy0', 'usb_mp_qmpphy1', 'usb_mp',
               'usb_prim_hsphy', 'usb_sec_hsphy', 'usb_prim', 'usb_sec',
-              'pcie2', 'pcie2_phy'):
+              'pcie2', 'pcie2_phy', 'tlmm'):
     text = node(label)
+    if label == 'tlmm':
+        # Enabled upstream by default. Keep it off unless a board file opts in:
+        # probing it without this board's reserved GPIO ranges can fault.
+        cut = text.rindex('}')
+        text = text[:cut] + 'status = "disabled";\n' + text[cut:]
     if label in ('usb_prim', 'usb_sec'):
         # The Type-C controllers reference the QMP combo PHYs (SuperSpeed and
         # DisplayPort), which are not extracted. Slice them down to USB2 only:
