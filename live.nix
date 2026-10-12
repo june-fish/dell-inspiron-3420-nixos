@@ -8,7 +8,7 @@ let
   usbDtbs = import ./usb-test { inherit pkgs kernelSource; };
   # The one configuration that enumerated a keyboard with the panel alive
   # (USB-A since dellboot25, Type-C since the first live boots). See BOOT-RESULTS.md.
-  dtbName = "sc8180xp-dell-kbd.dtb";
+  dtbName = "sc8180xp-dell-gpu.dtb";
   grubEfi = config.system.build.dellLiveEfi;
   kernel = config.boot.kernelPackages.kernel;
   kernelId = builtins.substring 0 8 (baseNameOf kernel);
@@ -48,9 +48,8 @@ let
     save_env rotate
 
     ${liveEntry "test" "Dell live NixOS, device tree under test" testDtb ""}
-    ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB, NVMe, Wi-Fi, keyboard, touchpad)" dtbName ""}
+    ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB, NVMe, Wi-Fi, keyboard, touchpad, GPU)" dtbName ""}
     ${liveEntry "test-verbose" "Dell live NixOS, test device tree, verbose" testDtb " keep_bootcon ignore_loglevel"}
-    ${liveEntry "x4" "Dell live NixOS, NVMe four-lane test" "sc8180xp-dell-x4.dtb" ""}
   '');
 in {
   imports = [ "${modulesPath}/installer/netboot/netboot-minimal.nix" ];
@@ -254,7 +253,7 @@ in {
     grub-script-check efi/EFI/BOOT/grub.cfg
     touch efi/EFI/dell-live
     cp ${kernel}/Image efi/boot/Image
-    cp ${usbDtbs}/${dtbName} ${usbDtbs}/${testDtb} ${usbDtbs}/sc8180xp-dell-x4.dtb efi/boot/dtb/
+    cp ${usbDtbs}/${dtbName} ${usbDtbs}/${testDtb} efi/boot/dtb/
     grub-editenv efi/EFI/BOOT/grubenv create
     grub-editenv efi/EFI/BOOT/grubenv set rotate=0
     cp ${config.system.build.netbootRamdisk}/initrd efi/boot/initrd
