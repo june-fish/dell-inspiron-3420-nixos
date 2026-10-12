@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* pcie (NVMe) plus PCIe port 0, where the WLAN card is expected.
+ *
+ * DSDT PCI0 (0x60000000, upstream pcie0@1c00000, PRP0 == 1): its PEP D0
+ * state votes S5A/S6C/S7C and an RF clock buffer (WLAN rails), L3C and L5E for
+ * the PHY, pcie_0_gdsc and the pcie_0 clocks, drives TLMM 169 high and puts
+ * TLMM 36 in function 1 (pci_e0 = CLKREQ#). TLMM 35 is the other pci_e0 pin,
+ * i.e. PERST#, by analogy with port 2 (175/176).
+ *
+ * Firmware-left state on a USB boot: 169 out high, 35 out high, 36 in
+ * function 1 reading low (the card is asking for its clock), pcie_0_gdsc on.
+ * The WLAN supply rails are not modelled; they stay as firmware set them.
+ */
+#include "sc8180xp-dell-pcie.dts"
+
+&tlmm {
+	pcie0_default_state: pcie0-default-state {
+		clkreq-pins {
+			pins = "gpio36";
+			function = "pci_e0";
+			bias-pull-up;
+		};
+
+		reset-n-pins {
+			pins = "gpio35";
+			function = "gpio";
+			drive-strength = <2>;
+			output-low;
+			bias-pull-down;
+		};
+	};
+};
+
+&pcie0 {
+	/delete-property/ interconnects;
+	/delete-property/ interconnect-names;
+	/delete-property/ iommu-map;
+	perst-gpios = <&tlmm 35 GPIO_ACTIVE_LOW>;
+	pinctrl-0 = <&pcie0_default_state>;
+	pinctrl-names = "default";
+	num-lanes = <1>;
+	status = "okay";
+};
+
+&pcie0_phy {
+	/* The SoC dtsi gives all four PHYs the two-lane sc8180x entry, whose
+	 * PCS offset is wrong for this one-lane PHY: "phy initialization
+	 * timed-out". SM8150 has the same PHY at the same address and uses the
+	 * one-lane (v4x1) configuration.
+	 */
+	compatible = "qcom,sm8150-qmp-gen3x1-pcie-phy";
+	vdda-phy-supply = <&vreg_l5e>;
+	vdda-pll-supply = <&vreg_l3c>;
+	status = "okay";
+};

@@ -77,6 +77,21 @@ in {
   # firmware USB. USB Ethernet and phone tethering need none of it.
   hardware.enableRedistributableFirmware = lib.mkForce false;
   hardware.enableAllHardware = lib.mkForce false;
+  # Only what this machine has been seen to ask for: the QCA6390 WLAN/BT
+  # card on PCIe port 0 and the Realtek USB Ethernet adapter's patch file.
+  hardware.firmware = [
+    (pkgs.runCommand "dell-3420-firmware" { } ''
+      src=${pkgs.linux-firmware}/lib/firmware
+      mkdir -p $out/lib/firmware
+      cd $src
+      for f in ath11k/QCA6390 qca/htbtfw20.tlv* qca/htnv20.bin* rtl_nic/rtl8156*; do
+        [ -e "$f" ] || { echo "missing firmware: $f" >&2; exit 1; }
+        cp -rL --parents "$f" $out/lib/firmware/
+        chmod -R u+w $out/lib/firmware
+      done
+      find $out -type f | sort
+    '')
+  ];
   boot.initrd.availableKernelModules = lib.mkForce [ "squashfs" "overlay" ];
   documentation.enable = lib.mkForce false;
 

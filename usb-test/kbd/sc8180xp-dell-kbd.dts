@@ -33,7 +33,7 @@
  * the bit does is not known. If the keyboard enumerates but sends no keys,
  * that is the first suspect.
  */
-#include "sc8180xp-dell-pcie.dts"
+#include "sc8180xp-dell-wifi.dts"
 
 &qupv3_id_0 {
 	/* The apps SMMU is disabled in this recipe (see default.nix). */
