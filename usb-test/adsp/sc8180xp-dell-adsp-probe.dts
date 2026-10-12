@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* bt tree plus a read-mostly probe of the ADSP: is it running when Linux
+ * starts? Nothing here loads, starts or stops it, and nothing here needs
+ * rpmhpd, an interconnect provider, the BCM voter or the apps SMMU.
+ *
+ * Needs usb-test/adsp/generate-soc.patch (labels apss_shared, aoss_qmp,
+ * remoteproc_adsp and the unlabelled root node smp2p-lpass).
+ *
+ * Why it is an open question. The SSD has "ADSP"/"BACKUP_ADSP" partitions
+ * (image/adsp.mdt + adsp.b00..b18) for the UEFI's own PIL loader, so
+ * firmware can start the ADSP by itself. But on a USB boot of this machine
+ * the SMEM image-version table (debugfs qcom_socinfo, read 2026-10-12) has
+ * only "boot" (BOOT.XF.3.0.1.c1-00015-SC8180XWZB-2) and "tz" (TZ.XF.5.7-00102)
+ * filled in; the "adsp" row, which the DSP writes when it boots, is empty.
+ * That points to "not running", but it is indirect evidence.
+ *
+ * What this tree adds and how to read the result:
+ *
+ * 1. smp2p-lpass + the APSS IPC mailbox. smp2p allocates its outbound SMEM
+ *    item and rings the ADSP once ("kick" = one write of bit 10 to
+ *    0x17c0000c). A live ADSP answers with an interrupt:
+ *      grep smp2p /proc/interrupts        count > 0  => ADSP is alive
+ *    A dead ADSP ignores the kick. This is the same thing every upstream
+ *    sc8180x board does at boot, before any remoteproc driver runs.
+ *
+ * 2. rpmh-stats. /sys/kernel/debug/qcom_stats/adsp (module qcom_stats) reads
+ *    SMEM item 606 of host 2, which only exists once the ADSP has booted:
+ *      empty output                       => ADSP never booted this power-on
+ *      Count/Last Entered/Exited lines    => it booted; read twice a few
+ *                                            seconds apart, changing numbers
+ *                                            mean it is running now
+ *
+ * Values:
+ *   smp2p-lpass   sc8180x.dtsi:694-716. SPI 158 = DSDT GLNK interrupt 0xBE
+ *                 (DSDT.dsl:93101), mailbox bit 10.
+ *   apss_shared   sc8180x.dtsi:3778, mailbox@17c00000.
+ *   rpmh-stats    sc8180x.dtsi:3595 (sram@c3f0000, no label upstream, so it
+ *                 is written out here). AOSS message RAM, always powered.
+ */
+#include "sc8180xp-dell-bt.dts"
+
+/ {
+	soc {
+		sram@c3f0000 {
+			compatible = "qcom,rpmh-stats";
+			reg = <0x0 0x0c3f0000 0x0 0x400>;
+		};
+	};
+};
+
+&apss_shared {
+	status = "okay";
+};
+
+&{/smp2p-lpass} {
+	status = "okay";
+};

@@ -184,6 +184,11 @@
         specialArgs = { crossPkgs = pkgs; inherit kernelSource customKernel; };
         modules = [ ./dell-system.nix ];
       };
+      nixosConfigurations.dellstick = nixpkgs.lib.nixosSystem {
+        system = "aarch64-linux";
+        specialArgs = { crossPkgs = pkgs; inherit kernelSource customKernel; };
+        modules = [ ./dell-stick.nix ];
+      };
       nixosConfigurations.live = nixpkgs.lib.nixosSystem {
         system = "aarch64-linux";
         specialArgs = { inherit pkgs kernelSource; };

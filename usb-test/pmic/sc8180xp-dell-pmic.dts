@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* bt tree plus the PMICs on the SPMI bus: panel backlight, RTC, power key.
+ *
+ * PMICs. DSDT \_SB.PMIC.PMCF (lines 363-405) lists six PMICs, each with two
+ * SPMI slave IDs: (0,1) (2,3) (4,5) (6,7) (8,9) (0xa,0xb). That is exactly the
+ * set upstream sc8180x-pmics.dtsi describes (pmic@0/1 PMC8180 "A", pmic@2
+ * SMB2351, pmic@4/5 PMC8180C "C", pmic@6 PM8150C, pmic@8 PMC8180 "E",
+ * pmic@a SMB2351), and the regulator votes in the PEP tables only ever name
+ * PMICs A, C and E. Windows numbers PMICs 0-5 in that order, so "PMIC index
+ * N" in a PEP table is SPMI slave 2*N: index 2 = pmic@4, index 4 = pmic@8.
+ *
+ * Arbiter. DSDT \_SB.SPMI (line 91101): Memory32Fixed 0x0c400000 +
+ * 0x02800000, which contains all five upstream reg windows of
+ * spmi@c440000. \_SB.PM01._CRS (line 428): Interrupt 0x201 = INTID 513 =
+ * GIC_SPI 481, the upstream periph_irq. The node has no clocks, power
+ * domains, interconnects or iommus, and the driver only reads at probe.
+ *
+ * Backlight. \_SB.GPU0.BLCP (line 90368) returns an empty buffer; the
+ * mechanism is in the panel XML returned by GPU0._ROM (line 89172) and in
+ * the GPU0 PEP table:
+ *   XML 89906 BacklightType 1 (PMIC), 89913 BacklightPmicControlType 3
+ *   (LPG/PWM), 89923 BacklightPMICBankSelect 1, 89933 9-bit,
+ *   89943 BacklightPMICPWMFrequency 1000 Hz, 89973 BacklightDefault 80.
+ *   PEP display-on (F1 EXIT, lines 4010-4051):
+ *     DISCRETE_VREGVOTE PMIC_GPIO_DV1 on   = PMIC index 4 GPIO index 0 driven
+ *                                            high (definition, line 3009-3016)
+ *     PMICGPIO SET_INVERSION   (2, 7, 1)   = PMIC index 2, GPIO index 7, high
+ *     PMICGPIO DIGITAL_OUTPUT  (2, 9, .., source 2, ..)
+ *                                          = PMIC index 2, GPIO index 9,
+ *                                            source 2 = special function 1
+ *     TLMMGPIO 0x82 high                   = panel 3.3 V (TLMM 130)
+ *   PEP display-off (F1 ENTER, lines 3811-3842) undoes the same four.
+ *   Lines 6510-6553: a P-state pair that drives PMIC 2 GPIO index 7 high /
+ *   makes it an input: the backlight enable.
+ * Windows GPIO indices are zero based, Linux pin names are one based, so
+ * this is PMC8180C gpio10 = PWM (func1), PMC8180C gpio8 = enable, PMC8180
+ * "E" gpio1 = LED supply, TLMM 130 = panel supply: pin for pin what
+ * sc8180x-primus.dts and sc8180x-lenovo-flex-5g.dts describe (pwm-backlight
+ * on pmc8180c_lpg channel 4, 1 ms period, enable pmc8180c_gpios 8, supply
+ * switch pmc8180_2_gpios 1). The LPG channel number (4, register base
+ * 0xbd00) is NOT in the DSDT; it is taken from those two boards.
+ *
+ * RTC. \_SB.PRTC (line 518) is an ACPI Time and Alarm device served by the
+ * PMIC driver (PMAP): the PM8150 RTC is a free-running counter that is never
+ * set, and the offset to wall time lives in the UEFI variable
+ * RTCInfo-882f8c2b-9646-435f-8de5-f208ff80c1bd. That variable exists on this
+ * machine and is readable from Linux (12 bytes of data, GPS-epoch offset
+ * 0x4de74beb), which is the layout rtc-pm8xxx expects with
+ * "qcom,uefi-rtc-info".
+ *
+ * Power key. \_SB.BTNS (line 100647, Generic Buttons): interrupt 0 is PM01
+ * pin 0 (the PON KPDPWR input), mapped by _DSD to usage 0x01/0x81 (System
+ * Power Down). That is upstream pmc8180_pwrkey as is. The other two entries
+ * (pin 0x85 volume up, pin 1 = RESIN volume down) are reference-design
+ * leftovers on a laptop and are not described.
+ *
+ * Bluetooth. Nothing found that Linux is missing on the PMIC side; see the
+ * comment at &uart13 below.
+ */
+#include "sc8180xp-dell-bt.dts"
+#include "sc8180x-pmics.dtsi"
+
+/ {
+	/* sc8180x-pmics.dtsi adds pmc8180-thermal and pmc8180c-thermal, each
+	 * with a 145 C critical trip that powers the machine off. They need
+	 * the temp-alarm and ADC blocks, which are not needed for anything
+	 * here; leave the whole chain out until someone wants it.
+	 */
+	/delete-node/ thermal-zones;
+
+	/* Stand-alone: nothing references this node, and nothing may. With
+	 * no phandle pointing at it pwm_bl treats the backlight as its own
+	 * and leaves it ON after probe; with a phandle it would assume a
+	 * panel driver turns it on later.
+	 *
+	 * The LED supply switch (PMC8180 "E" gpio1, DSDT line 3009) is on
+	 * from firmware and deliberately not modelled: as a boot-on fixed
+	 * regulator the core would switch it off 30 s after boot if pwm_bl
+	 * (a module) had not claimed it by then.
+	 */
+	backlight {
+		compatible = "pwm-backlight";
+		/* channel 4: from Primus/Flex 5G. 1000000 ns: XML line 89943 */
+		pwms = <&pmc8180c_lpg 4 1000000>;
+		/* DSDT lines 4020-4023 and 6518: PMIC 2, GPIO index 7 */
+		enable-gpios = <&pmc8180c_gpios 8 GPIO_ACTIVE_HIGH>;
+
+		/* XML line 89973: default 80 %. */
+		brightness-levels = <0 255>;
+		num-interpolated-steps = <255>;
+		default-brightness-level = <204>;
+
+		pinctrl-0 = <&bl_pwm_default>;
+		pinctrl-names = "default";
+	};
+
+	/* Bluetooth experiment only, off by default. DSDT PCI0 D0 (lines
+	 * 51766, 51777) votes the clock buffer RFCLK2_D for the QCA6390; in
+	 * Linux that is RPMH_RF_CLK2 ("rfclkd2"). Nothing in this tree votes
+	 * it, so it runs on the firmware's vote alone. Enabling this node
+	 * makes Linux hold the vote for good. Do NOT hang the clock on the
+	 * qca6390-pmu node instead: the sequencer would drop the vote when
+	 * Bluetooth powers down and could take Wi-Fi with it.
+	 */
+	bt_xo_hold: regulator-bt-xo-hold {
+		compatible = "regulator-fixed-clock";
+		regulator-name = "qca6390_xo_hold";
+		clocks = <&rpmhcc RPMH_RF_CLK2>;
+		regulator-always-on;
+		status = "disabled";
+	};
+};
+
+&spmi_bus {
+	status = "okay";
+
+	/* Unlabelled upstream: the two SMB2351 ADCs. Not needed. */
+	pmic@2 {
+		adc@3100 {
+			status = "disabled";
+		};
+	};
+
+	pmic@a {
+		adc@3100 {
+			status = "disabled";
+		};
+	};
+};
+
+/* Die temperature alarms and their ADCs: only the deleted thermal zones
+ * used them.
+ */
+&pmc8180_temp {
+	status = "disabled";
+};
+
+&pmc8180_adc {
+	status = "disabled";
+};
+
+&pmc8180c_temp {
+	status = "disabled";
+};
+
+&pmc8180c_adc {
+	status = "disabled";
+};
+
+/* DSDT BTNS line 100657: PM01 pin 0, both edges, wake capable. */
+&pmc8180_pwrkey {
+	status = "okay";
+};
+
+&pmc8180_0 {
+	rtc@6000 {
+		/* Wall-time offset from the UEFI variable RTCInfo, shared
+		 * with Windows. Reading the time only reads the variable;
+		 * setting the time (hwclock -w, or the kernel's NTP sync
+		 * every 11 minutes) rewrites it, never the PMIC counter.
+		 */
+		qcom,uefi-rtc-info;
+	};
+};
+
+&pmc8180c_lpg {
+	status = "okay";
+};
+
+&pmc8180c_gpios {
+	bl_pwm_default: bl-pwm-default-state {
+		/* DSDT line 4023: PMIC 2, GPIO index 7, plain output */
+		en-pins {
+			pins = "gpio8";
+			function = "normal";
+		};
+
+		/* DSDT line 4035: PMIC 2, GPIO index 9, source 2 = func1 */
+		pwm-pins {
+			pins = "gpio10";
+			function = "func1";
+		};
+	};
+};
+
+&tlmm {
+	uart13_state: uart13-state {
+		rx-pins {
+			/* DSDT UR18 PEP line 71572: (0x2e, 0, func 1, in,
+			 * pull 1 = down, 2 mA). The chip holds this line low
+			 * while its Bluetooth side is off, so a pull-up only
+			 * burns current against it.
+			 */
+			/delete-property/ bias-pull-up;
+			bias-pull-down;
+		};
+	};
+};
+
+/* Bluetooth: still disabled, as in the bt tree. What the firmware tables
+ * say Windows needs, in full:
+ *   BTH0._CRS (line 100753): UART on UR18, 115200 8N1, hardware flow
+ *     control, and one GPIO, TLMM 0xAA (170).
+ *   BTH0 PEP D0 (lines 51352-51384): S5A 1.95 V, S6C 1.35 V, S7C 0.95 V,
+ *     the same three rails PCI0 D0 holds for the Wi-Fi side.
+ *   Windows driver (qcbtfmuart_hst8180.inf, the QCA6390 "Hastings" driver,
+ *     matched by SUBSYS_CLSC8180): RadioGPIOControled 1, DefaultBaudRate
+ *     115200, BaudRate 3200000. Its binary contains no PMIC, clock-buffer
+ *     or sleep-clock request.
+ * So BTH0's _DEP on \_SB.PMIC is there for the three rail votes, nothing
+ * else. There is no PMIC GPIO, divider clock or sleep-clock vote for
+ * Bluetooth anywhere in the DSDT; the only clock vote near the chip is
+ * RFCLK2_D under PCI0 (see regulator-bt-xo-hold above).
+ */

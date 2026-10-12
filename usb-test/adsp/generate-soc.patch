@@ -1,0 +1,42 @@
+--- a/usb-test/generate-soc.py	2026-10-12 13:02:57.867710988 -0500
++++ b/usb-test/generate-soc.py	2026-10-12 13:02:57.887711499 -0500
+@@ -32,7 +32,25 @@
+     return soc[start:end] + ';\n'
+ 
+ 
++def named_node(name):
++    """A root-level node that has no label upstream (e.g. smp2p-lpass)."""
++    matches = list(re.finditer(r'(?m)^\t' + re.escape(name) + r'\s*\{', soc))
++    if len(matches) != 1:
++        raise ValueError(f'Expected one root node named {name}, got {len(matches)}')
++    start = matches[0].start()
++    depth, end = 1, soc.index('{', start) + 1
++    while depth:
++        depth += {'{': 1, '}': -1}.get(soc[end], 0)
++        end += 1
++    return soc[start:end] + ';\n'
++
++
+ print('// Generated from target kernel sc8180x.dtsi; do not edit.\n/ {')
++# SMP2P link to the ADSP (adsp_smp2p_in/out, referenced by remoteproc_adsp).
++# Enabled upstream; kept off unless a board file opts in.
++_smp2p = named_node('smp2p-lpass')
++_cut = _smp2p.index('{') + 1
++print(_smp2p[:_cut] + '\nstatus = "disabled";\n' + _smp2p[_cut:])
+ print('clocks {')
+ for label in ('xo_board_clk', 'sleep_clk'):
+     print(node(label))
+@@ -58,9 +76,11 @@
+               'pcie2', 'pcie2_phy', 'tlmm', 'qupv3_id_0',
+               'pcie0', 'pcie0_phy',
+               'gpucc', 'adreno_smmu', 'gmu', 'gpu', 'tcsr_mutex',
+-              'cpufreq_hw', 'qupv3_id_2'):
++              'cpufreq_hw', 'qupv3_id_2',
++              'apss_shared', 'aoss_qmp', 'remoteproc_adsp'):
+     text = node(label)
+-    if label in ('tlmm', 'gpucc', 'adreno_smmu', 'gmu', 'tcsr_mutex', 'cpufreq_hw'):
++    if label in ('tlmm', 'gpucc', 'adreno_smmu', 'gmu', 'tcsr_mutex', 'cpufreq_hw',
++                 'apss_shared', 'aoss_qmp'):
+         # Enabled upstream by default. Keep them off unless a board file opts
+         # in: TLMM needs this board's reserved GPIO ranges, and the GPU blocks
+         # touch clocks, power domains and a second SMMU.
