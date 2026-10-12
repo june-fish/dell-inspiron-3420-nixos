@@ -93,7 +93,7 @@
 		pinctrl-0 = <&tp_int_default>;
 		pinctrl-names = "default";
 
-		status = "disabled";
+		
 	};
 };
 

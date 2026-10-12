@@ -8,7 +8,7 @@ let
   usbDtbs = import ./usb-test { inherit pkgs kernelSource; };
   # The one configuration that enumerated a keyboard with the panel alive
   # (USB-A since dellboot25, Type-C since the first live boots). See BOOT-RESULTS.md.
-  dtbName = "sc8180xp-dell-usbc.dtb";
+  dtbName = "sc8180xp-dell-pcie.dtb";
   grubEfi = config.system.build.dellLiveEfi;
   kernel = config.boot.kernelPackages.kernel;
   kernelId = builtins.substring 0 8 (baseNameOf kernel);
@@ -22,12 +22,12 @@ let
   # log is still mirrored to the stick by dell-rawlog. Set to "" to get the
   # boot text back for filming.
   darkParams = " dell.dark=1 loglevel=1 systemd.show_status=false";
-  testDtb = "sc8180xp-dell-pcie.dtb";
+  testDtb = "sc8180xp-dell-kbd.dtb";
   liveEntry = id: title: dtb: extra: ''
     menuentry '${title}' --id ${id} {
       echo 'Dell live NixOS: ${id}, device tree ${dtb}, kernel ${kernelId}'
       echo 'Loading kernel and a large initrd; this can take a minute or two...'
-      linux /boot/Image ${init} ${params} pcie_aspm=off dell.dt=${id}${extra}${darkParams}
+      linux /boot/Image ${init} ${params} pcie_aspm=off i2c_qcom_geni.no_dma=1 dell.dt=${id}${extra}${darkParams}
       devicetree /boot/dtb/${dtb}
       initrd /boot/initrd
     }
@@ -48,7 +48,7 @@ let
     save_env rotate
 
     ${liveEntry "test" "Dell live NixOS, device tree under test" testDtb ""}
-    ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB-A + USB-C)" dtbName ""}
+    ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB-A, USB-C, NVMe)" dtbName ""}
     ${liveEntry "test-verbose" "Dell live NixOS, test device tree, verbose" testDtb " keep_bootcon ignore_loglevel"}
   '');
 in {
