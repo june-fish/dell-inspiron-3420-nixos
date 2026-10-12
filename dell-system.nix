@@ -196,6 +196,23 @@ in {
   networking.networkmanager.enable = true;
   services.openssh.enable = true;
   services.logind.settings.Login.HandleLidSwitch = "ignore";
+  # Suspend is untested on this machine and nothing can wake it remotely.
+  # GNOME suspends an idle session after 15 minutes by default, which took
+  # the laptop off the network during the first GNOME test. Refuse every
+  # sleep state system-wide until suspend/resume has been brought up.
+  systemd.sleep.settings.Sleep = {
+    AllowSuspend = "no";
+    AllowHibernation = "no";
+    AllowHybridSleep = "no";
+    AllowSuspendThenHibernate = "no";
+  };
+  services.desktopManager.gnome.extraGSettingsOverrides = ''
+    [org.gnome.settings-daemon.plugins.power]
+    sleep-inactive-ac-type='nothing'
+    sleep-inactive-battery-type='nothing'
+    [org.gnome.desktop.session]
+    idle-delay=uint32 0
+  '';
 
   users.users.june = {
     isNormalUser = true;
