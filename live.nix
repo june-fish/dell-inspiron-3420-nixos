@@ -8,7 +8,7 @@ let
   usbDtbs = import ./usb-test { inherit pkgs kernelSource; };
   # The one configuration that enumerated a keyboard with the panel alive
   # (USB-A since dellboot25, Type-C since the first live boots). See BOOT-RESULTS.md.
-  dtbName = "sc8180xp-dell-hw.dtb";
+  dtbName = "sc8180xp-dell-bt.dtb";
   grubEfi = config.system.build.dellLiveEfi;
   kernel = config.boot.kernelPackages.kernel;
   kernelId = builtins.substring 0 8 (baseNameOf kernel);
@@ -48,7 +48,7 @@ let
     save_env rotate
 
     ${liveEntry "test" "Dell live NixOS, device tree under test" testDtb ""}
-    ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB, NVMe, Wi-Fi, keyboard, touchpad, GPU)" dtbName " i2c_qcom_geni.no_dma=1"}
+    ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB, NVMe, Wi-Fi, keyboard, touchpad, GPU)" dtbName ""}
     ${liveEntry "test-verbose" "Dell live NixOS, test device tree, verbose" testDtb " keep_bootcon ignore_loglevel"}
   '');
 in {

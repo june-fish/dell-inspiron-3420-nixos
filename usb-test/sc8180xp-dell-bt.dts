@@ -23,6 +23,12 @@
 #include "sc8180xp-dell-hw.dts"
 
 / {
+	aliases {
+		/* geni serial refuses a UART without one ("Invalid line -19") */
+		hsuart0 = &uart13;
+		serial1 = &uart13;
+	};
+
 	soc {
 		smmu-passthrough@15000000 {
 			compatible = "linux,qcom-fw-smmu-passthrough";
@@ -96,7 +102,13 @@
 	/delete-property/ interconnect-names;
 	pinctrl-0 = <&uart13_state>;
 	pinctrl-names = "default";
-	status = "okay";
+	/* Not working yet, so left disabled: hci0 registers, BT_EN (170) goes
+	 * high for each attempt, but the chip never lowers CTS (TLMM 43) or
+	 * answers the version command ("command 0xfc00 tx timeout"). Wiring
+	 * and rails match ACPI; BTH0 also depends on \_SB.PMIC, so a PMIC
+	 * resource (sleep clock?) may be missing. Set to "okay" to retry.
+	 */
+	status = "disabled";
 
 	bluetooth {
 		compatible = "qcom,qca6390-bt";
