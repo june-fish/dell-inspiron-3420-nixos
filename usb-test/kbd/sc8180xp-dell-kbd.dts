@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* pcie plus the internal keyboard (and, disabled, the touchpad).
+ *
+ * The keyboard is not a matrix or PS/2 device: the ENE embedded controller
+ * presents it as HID-over-I2C. DSDT \_SB.I2C8.ECSH (lines 100286-100372):
+ * _HID "ENES6243", _CID "PNP0C50", I2cSerialBusV2 address 0x05 at 400 kHz on
+ * \_SB.I2C8, GpioInt Level/ActiveLow/ExclusiveAndWake/PullDefault on
+ * \_SB.GIO0 pin 0xB1 (TLMM 177), _DSM function 1 (HID descriptor register)
+ * returns 0x20. No GpioIo, no reset line, and no PEP entry of its own: the
+ * EC powers it.
+ *
+ * \_SB.I2C8 (lines 70444-70469) is QCOM0411 at 0x0089C000, INTID 0x280
+ * (GIC SPI 608), i.e. serial engine 7 of QUP wrapper 0 = upstream i2c7.
+ * (ACPI numbers engines from 1, upstream from 0.) Its PEP D0 state
+ * (lines 73193-73297, identical copy at 76261) votes
+ * gcc_qupv3_wrap_0_m_ahb_clk, gcc_qupv3_wrap_0_s_ahb_clk,
+ * gcc_qupv3_wrap0_s7_clk at 19.2 MHz, and TLMM 98 and 99 as function 1,
+ * pull-up, 2 mA; no PMIC rail. The two BUSARB votes are interconnect
+ * bandwidth, which this recipe must not touch.
+ *
+ * Live state under Linux before this change: gpio98/gpio99 "func1 2mA pull
+ * up", gpio177 "in func0 8mA no pull", and all three D0 clocks left running
+ * by firmware with wrap0_s7 at 19.2 MHz. So firmware already uses this
+ * engine as I2C, and its GENI firmware should be loaded; the driver refuses
+ * to probe ("Invalid proto") rather than guess if it is not.
+ *
+ * Same wiring as the Lenovo Flex 5G (keyboard@5, hid-descr-addr 0x20 on
+ * i2c7, TLMM 98/99), except for the interrupt pin.
+ *
+ * Not modelled: ECSH._PS0 (lines 100320-100329) sets bit 6 of EC register
+ * 0xA3 through \_SB.IC10 (0x00A84000 = upstream i2c9, address 0x70), and
+ * IC10._REG clears it again when the OS lets go (lines 99601-99613). What
+ * the bit does is not known. If the keyboard enumerates but sends no keys,
+ * that is the first suspect.
+ */
+#include "sc8180xp-dell-pcie.dts"
+
+&qupv3_id_0 {
+	/* The apps SMMU is disabled in this recipe (see default.nix). */
+	/delete-property/ iommus;
+	status = "okay";
+};
+
+&i2c7 {
+	/* Interconnect providers are disabled; a consumer would wait forever. */
+	/delete-property/ interconnects;
+	/delete-property/ interconnect-names;
+
+	/* ECSH and TCPD I2cSerialBusV2 ConnectionSpeed 0x00061A80. */
+	clock-frequency = <400000>;
+
+	pinctrl-0 = <&i2c7_active>;
+	pinctrl-names = "default";
+
+	status = "okay";
+
+	keyboard@5 {
+		compatible = "hid-over-i2c";
+		reg = <0x5>;
+		hid-descr-addr = <0x20>;
+
+		interrupts-extended = <&tlmm 177 IRQ_TYPE_LEVEL_LOW>;
+
+		pinctrl-0 = <&kb_int_default>;
+		pinctrl-names = "default";
+	};
+
+	/* DSDT \_SB.I2C8.TCPD (lines 96721-96798): _CID "PNP0C50", _HID
+	 * "27C60002" (Goodix) if TPVF == 1 else "06CB0002" (Synaptics),
+	 * address 0x2C at 400 kHz, _DSM descriptor register 0x20, GpioInt
+	 * Level/ActiveLow/PullUp on GIO0 pin 0x280.
+	 *
+	 * 0x280 is not a TLMM line number. GIO0._CRS (lines 91152-91206)
+	 * lists one interrupt per 64-pin bank: three copies of the summary
+	 * interrupt for pins 0-191, then one per wake pin. Bank 10 is INTID
+	 * 0x225 = GIC SPI 517 = PDC 37, which pinctrl-sc8180x.c maps to TLMM
+	 * 24 (the touchpad pin on both upstream SC8180X laptops as well).
+	 * The same rule turns the lid's 0x140 into bank 5 = INTID 0x259 =
+	 * PDC 89 = TLMM 121, which is the pin LIDR reads directly (0x79).
+	 *
+	 * Derived, not confirmed: firmware leaves gpio24 as an input with
+	 * pull-down (ACPI asks for pull-up). It read low on one boot and
+	 * high on the next, so something external does drive it. Left
+	 * disabled so the first test is the keyboard alone.
+	 */
+	touchpad@2c {
+		compatible = "hid-over-i2c";
+		reg = <0x2c>;
+		hid-descr-addr = <0x20>;
+
+		interrupts-extended = <&tlmm 24 IRQ_TYPE_LEVEL_LOW>;
+
+		pinctrl-0 = <&tp_int_default>;
+		pinctrl-names = "default";
+
+		status = "disabled";
+	};
+};
+
+&tlmm {
+	/* I2C8 PEP D0: TLMMGPIO 0x62 and 0x63, function 1, pull-up, 2 mA. */
+	i2c7_active: i2c7-active-state {
+		pins = "gpio98", "gpio99";
+		function = "qup7";
+		bias-pull-up;
+		drive-strength = <2>;
+	};
+
+	/* PullDefault in ACPI; keep what firmware left (no pull, 8 mA). */
+	kb_int_default: kb-int-default-state {
+		pins = "gpio177";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <8>;
+	};
+
+	tp_int_default: tp-int-default-state {
+		pins = "gpio24";
+		function = "gpio";
+		bias-pull-up;
+		drive-strength = <2>;
+	};
+};

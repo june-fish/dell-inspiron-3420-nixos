@@ -17,12 +17,17 @@ let
   # No keyboard works in GRUB, so the menu cannot be driven by hand. Alternate
   # on every power-on between the device tree under test and the last one known
   # to work, so a bad experiment costs one power cycle, not a reflash.
+  # Overnight, unattended: keep the panel as dark as a lit backlight allows.
+  # Kernel and systemd stay quiet on the console and dell-dark blanks it. The
+  # log is still mirrored to the stick by dell-rawlog. Set to "" to get the
+  # boot text back for filming.
+  darkParams = " dell.dark=1 loglevel=1 systemd.show_status=false";
   testDtb = "sc8180xp-dell-pcie.dtb";
   liveEntry = id: title: dtb: extra: ''
     menuentry '${title}' --id ${id} {
       echo 'Dell live NixOS: ${id}, device tree ${dtb}, kernel ${kernelId}'
       echo 'Loading kernel and a large initrd; this can take a minute or two...'
-      linux /boot/Image ${init} ${params} dell.dt=${id}${extra}
+      linux /boot/Image ${init} ${params} dell.dt=${id}${extra}${darkParams}
       devicetree /boot/dtb/${dtb}
       initrd /boot/initrd
     }
@@ -79,7 +84,78 @@ in {
   services.openssh.enable = true;
   users.users.root.openssh.authorizedKeys.keyFiles = [ ./ssh-authorized-keys ];
   users.users.nixos.openssh.authorizedKeys.keyFiles = [ ./ssh-authorized-keys ];
-  environment.systemPackages = with pkgs; [ usbutils pciutils dtc ethtool iw ];
+  environment.systemPackages = with pkgs; [ usbutils pciutils dtc ethtool iw evtest libgpiod i2c-tools ];
+
+  # A test device tree reset the machine about half a minute into boot and,
+  # running from RAM, left no trace. Mirror the kernel log to the boot stick
+  # every two seconds. It is written raw, 2 GiB into the device and far past
+  # the 616 MiB FAT filesystem, so a reset mid-write cannot damage the files
+  # the machine boots from. One 64 MiB slot per menu entry, so the known-good
+  # boot that follows a failed test boot does not overwrite its log.
+  # Read back with: dd if=/dev/sda bs=1M skip=2048 count=2 | strings | less
+  systemd.services.dell-rawlog = {
+    description = "Mirror the kernel log to a raw area of the boot stick";
+    wantedBy = [ "sysinit.target" ];
+    unitConfig.DefaultDependencies = false;
+    path = with pkgs; [ coreutils util-linux systemd ];
+    serviceConfig.Restart = "always";
+    script = ''
+      dt=unknown
+      for word in $(cat /proc/cmdline); do
+        case "$word" in dell.dt=*) dt="''${word#dell.dt=}" ;; esac
+      done
+      case "$dt" in known-good) slot=1 ;; *) slot=0 ;; esac
+      link=/dev/disk/by-label/DELLLIVE
+      while :; do
+        if [ -b "$link" ]; then
+          dev=$(readlink -f "$link")
+          # Only ever the USB boot stick, and only if it is big enough that
+          # the log area lies beyond the filesystem.
+          if [ "$(lsblk -dno TRAN "$dev")" = usb ] && [ "$(blockdev --getsize64 "$dev")" -gt 4294967296 ]; then
+            {
+              echo "=== DELLLOG dt=$dt uptime=$(cat /proc/uptime) ==="
+              dmesg
+              echo "=== JOURNAL TAIL ==="
+              journalctl -b -n 200 --no-pager -o short-monotonic 2>/dev/null
+              echo "=== DELLLOG END ==="
+              head -c 65536 /dev/zero
+            } | head -c 16777216 > /run/dell-rawlog.txt
+            dd if=/run/dell-rawlog.txt of="$dev" bs=1M seek=$((2048 + slot * 64)) conv=notrunc,fsync status=none || true
+          fi
+        fi
+        sleep 2
+      done
+    '';
+  };
+
+  systemd.services.dell-dark = {
+    description = "Blank the firmware framebuffer console (dell.dark=1)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "getty@tty1.service" ];
+    path = with pkgs; [ coreutils util-linux ];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      case " $(cat /proc/cmdline) " in *" dell.dark=1 "*) ;; *) exit 0 ;; esac
+      dmesg -n 1
+      echo 0 > /sys/class/graphics/fbcon/cursor_blink || true
+      sleep 3
+      printf '\033[2J\033[H\033[?25l' > /dev/tty1 || true
+      TERM=linux setterm --blank force > /dev/tty1 || true
+      cat /dev/zero > /dev/fb0 2>/dev/null || true
+    '';
+  };
+
+  # The internal keyboard is an EC HID device that may report power, sleep or
+  # lid events. Do not let a stray one switch off a machine nobody is at.
+  services.logind.settings.Login = {
+    HandlePowerKey = "ignore";
+    HandlePowerKeyLongPress = "ignore";
+    HandleSuspendKey = "ignore";
+    HandleHibernateKey = "ignore";
+    HandleLidSwitch = "ignore";
+    HandleLidSwitchExternalPower = "ignore";
+    HandleLidSwitchDocked = "ignore";
+  };
   services.getty.helpLine = lib.mkAfter ''
 
     Dell 3420 live system. Only the USB-A port works. Plug a USB Ethernet

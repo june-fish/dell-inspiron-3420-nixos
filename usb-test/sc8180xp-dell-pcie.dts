@@ -14,19 +14,75 @@
  *
  * This board's TrustZone-reserved GPIO ranges are not known. The two other
  * SC8180X laptops upstream (Primus, Flex 5G) both reserve 0-3, 47-50 and
- * 126-129; assume the same. The two power-enable GPIOs are not touched.
+ * 126-129; assume the same. TLMM probes cleanly with that.
+ *
+ * With PERST# alone the link still stayed down, and the pin dump showed why:
+ * on a USB boot firmware leaves TLMM 139 as an input pulled low, so the M.2
+ * slot is unpowered. Driving 139 and 53 high from userspace also brought up
+ * the integrated webcam on the USB-A controller's second port, so at least
+ * one of them is a shared 3.3 V enable. Which is which is not known; model
+ * both as always-on supplies so they are up before the PCIe driver probes.
+ *
+ * Still no link, because the reset pin was wrong. The PEP entry for TLMM 176
+ * is {pin, state 0, function 1, input}: function 1 on 176 is pci_e2, i.e.
+ * CLKREQ#, not PERST#. Driving it high as a GPIO withdrew the clock request,
+ * while the real PERST# (TLMM 175, as on Primus; 175/176 are the SoC's two
+ * pci_e2 pins) sat low with the SSD held in reset.
  */
 #include "sc8180xp-dell-usbc.dts"
 
 #include <dt-bindings/gpio/gpio.h>
 
+/ {
+	vreg_pcie2_en_139: regulator-pcie2-en-139 {
+		compatible = "regulator-fixed";
+		regulator-name = "pcie2-en-gpio139";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&tlmm 139 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	vreg_pcie2_en_53: regulator-pcie2-en-53 {
+		compatible = "regulator-fixed";
+		regulator-name = "pcie2-en-gpio53";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&tlmm 53 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+};
+
 &tlmm {
 	gpio-reserved-ranges = <0 4>, <47 4>, <126 4>;
 	status = "okay";
+
+	pcie2_default_state: pcie2-default-state {
+		clkreq-pins {
+			pins = "gpio176";
+			function = "pci_e2";
+			bias-pull-up;
+		};
+
+		reset-n-pins {
+			pins = "gpio175";
+			function = "gpio";
+			drive-strength = <2>;
+			output-low;
+			bias-pull-down;
+		};
+	};
 };
 
 &pcie2 {
-	perst-gpios = <&tlmm 176 GPIO_ACTIVE_LOW>;
+	perst-gpios = <&tlmm 175 GPIO_ACTIVE_LOW>;
+	pinctrl-0 = <&pcie2_default_state>;
+	pinctrl-names = "default";
+	vddpe-3v3-supply = <&vreg_pcie2_en_139>;
 	status = "okay";
 };
 
