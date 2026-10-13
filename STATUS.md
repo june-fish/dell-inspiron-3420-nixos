@@ -8,7 +8,7 @@ Updated 2026-10-13. Details and evidence for every line are in
 | Boot | Works | GRUB + device tree from USB; `acpi=off` |
 | CPUs, frequency scaling | Works | 8 cores, 0.3-1.77 / 0.83-3.15 GHz |
 | Temperatures, throttling | Works | tsens; passive trip 90 C; no power-off trip yet |
-| Display | Works (firmware framebuffer) | simpledrm, 1920x1080; no native driver yet |
+| Display | Works (firmware framebuffer) | simpledrm, 1920x1080; native eDP driver researched (`usb-test/display/`), untested |
 | Backlight | Works | `/sys/class/backlight/backlight` |
 | GPU (Adreno 680) | Works | GNOME renders on it; zap shader fetched from Windows at boot |
 | Internal keyboard, touchpad | Works | I2C HID |
@@ -22,8 +22,9 @@ Updated 2026-10-13. Details and evidence for every line are in
 | Lid switch | Registered, untested | needs someone to close the lid |
 | Power key | Described, disabled | changes reboot behaviour; test with someone present |
 | Bluetooth | Not working | chip's BT core never answers; enable line alone is not enough |
-| Audio | Not started | research in progress |
+| Audio | Partly | DSP services, sound card and WCD9340 codec come up; silent playback to the headphone path runs; speakers (amplifiers not found) and microphones (record zeros) do not work yet; nobody has listened |
 | Camera | Not started | |
+| Watchdog | Works | hung test boots reset themselves; test boots without network reboot after ~4 min |
 | Suspend | Not started | all sleep states are refused on purpose |
 | ZFS | Works (tested) | pinned OpenZFS commit, see `zfs-master.nix` |
 | Install to SSD | On hold | SSD has firmware partitions; Windows must be shrunk from Windows |
@@ -40,10 +41,11 @@ Updated 2026-10-13. Details and evidence for every line are in
 
 `usb` -> `usbc` -> `pcie` -> `wifi` -> `kbd` -> `gpu` -> `hw` (cpufreq, lid)
 -> `bt` (SMMU pass-through helper; Bluetooth disabled) -> `pmic` (RTC,
-backlight) -> `thermal` (default) -> `adsp-probe` -> `adsp`.
+backlight) -> `thermal` (default; includes the watchdog) -> `adsp-probe`
+-> `adsp` -> `audio-apr` -> `audio-dsp` -> `audio-codec` -> `audio`.
 
 ## Local kernel patches (`linux/`, branch `dellimg`)
 
 QSEECOM allow-list entry, I2C GENI `no_dma`, rpmhpd keeps boot votes with
 `pd_ignore_unused`, firmware-SMMU pass-through helper, UCSI registration
-retry. Kernel config: `DRM_SIMPLEDRM=y`, `DMABUF_DEBUG=n`.
+retry, `qcom_wdt.early_enable`. Kernel config: `DRM_SIMPLEDRM=y`, `DMABUF_DEBUG=n`.
