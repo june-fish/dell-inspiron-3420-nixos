@@ -22,7 +22,7 @@ let
   # log is still mirrored to the stick by dell-rawlog. Set to "" to get the
   # boot text back for filming.
   darkParams = "";
-  testDtb = "sc8180xp-dell-wdt.dtb";
+  testDtb = "sc8180xp-dell-adsp.dtb";
   liveEntry = id: title: dtb: extra: ''
     menuentry '${title}' --id ${id} {
       echo 'Dell live NixOS: ${id}, device tree ${dtb}, kernel ${kernelId}'
@@ -47,7 +47,7 @@ let
     fi
     save_env rotate
 
-    ${liveEntry "test" "Dell live NixOS, device tree under test" testDtb " qcom_wdt.early_enable=1 watchdog.open_timeout=300"}
+    ${liveEntry "test" "Dell live NixOS, device tree under test" testDtb " qcom_wdt.early_enable=1 watchdog.open_timeout=300 panic=10"}
     ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB, NVMe, Wi-Fi, keyboard, touchpad, GPU)" dtbName ""}
     ${liveEntry "test-verbose" "Dell live NixOS, test device tree, verbose" testDtb " keep_bootcon ignore_loglevel"}
   '');
@@ -157,7 +157,32 @@ in {
   # too early. Does nothing unless the device tree enables the GPU.
   # With a watchdog device present (test trees), systemd keeps it fed and a
   # hung system resets after a minute. No effect without one.
-  systemd.settings.Manager.RuntimeWatchdogSec = "60s";
+  systemd.settings.Manager.RuntimeWatchdogSec = "20s";  # the hardware maximum is 32 s
+
+  # Test entries only: if the machine cannot reach its gateway three minutes
+  # after boot (and still cannot a minute later), nobody can reach it either,
+  # so force a reboot; the stick's alternating menu then boots the known-good
+  # entry. Covers the "alive but unreachable" case the watchdog does not.
+  systemd.services.dell-test-deadman = {
+    description = "Reboot a test boot that never reaches the network";
+    wantedBy = [ "multi-user.target" ];
+    unitConfig.ConditionKernelCommandLine = "dell.dt=test";
+    path = [ pkgs.iproute2 pkgs.iputils pkgs.coreutils pkgs.gawk ];
+    serviceConfig.Type = "simple";
+    script = ''
+      ok() {
+        gw=$(ip route show default | awk '{print $3; exit}')
+        [ -n "$gw" ] && ping -c 2 -W 2 "$gw" >/dev/null 2>&1
+      }
+      sleep 180
+      ok && exit 0
+      sleep 60
+      ok && exit 0
+      echo "test boot has no network; forcing a reboot"
+      sync
+      echo b > /proc/sysrq-trigger
+    '';
+  };
 
   systemd.services.dell-gpu-firmware = {
     description = "Fetch the GPU zap shader from the Windows partition and load msm";

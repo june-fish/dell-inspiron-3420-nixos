@@ -321,6 +321,23 @@
 	};
 };
 
+/* APSS watchdog. sc8180x.dtsi does not describe it and this machine's ACPI
+ * has no watchdog table; address and interrupt are sm8150.dtsi's. Verified
+ * on the machine: /dev/watchdog0 (qcom_wdt, 30 s, maximum 32 s) resets the
+ * laptop when it is opened and not fed. With qcom_wdt.early_enable=1 (local
+ * kernel parameter) it also guards the boot itself.
+ */
+/ {
+	soc {
+		watchdog@17c10000 {
+			compatible = "qcom,apss-wdt-sc8180x", "qcom,kpss-wdt";
+			reg = <0 0x17c10000 0 0x1000>;
+			clocks = <&sleep_clk>;
+			interrupts = <GIC_SPI 0 IRQ_TYPE_EDGE_RISING>;
+		};
+	};
+};
+
 &tsens0 {
 	status = "okay";
 };

@@ -1,24 +1,3 @@
 // SPDX-License-Identifier: BSD-3-Clause
-/* Thermal (default) tree plus the APSS watchdog.
- *
- * sc8180x.dtsi does not describe it and this machine's ACPI has no watchdog
- * table; address and interrupt are sm8150.dtsi's (same SoC family):
- * watchdog@17c10000, SPI 0. Untested: if the hypervisor does not let Linux
- * touch it, the first access resets the machine (which the stick's
- * alternating boot recovers from).
- *
- * Purpose: with qcom_wdt.early_enable=1 a boot that hangs in the kernel is
- * reset after 30 s instead of needing someone to hold the power button.
- */
+/* Kept as an alias: the watchdog node now lives in the thermal (default) tree. */
 #include "sc8180xp-dell-thermal.dts"
-
-/ {
-	soc {
-		watchdog@17c10000 {
-			compatible = "qcom,apss-wdt-sc8180x", "qcom,kpss-wdt";
-			reg = <0 0x17c10000 0 0x1000>;
-			clocks = <&sleep_clk>;
-			interrupts = <GIC_SPI 0 IRQ_TYPE_EDGE_RISING>;
-		};
-	};
-};
