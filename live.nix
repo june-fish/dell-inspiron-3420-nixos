@@ -22,12 +22,12 @@ let
   # log is still mirrored to the stick by dell-rawlog. Set to "" to get the
   # boot text back for filming.
   darkParams = "";
-  testDtb = "sc8180xp-dell-pmic.dtb";
+  testDtb = "sc8180xp-dell-adsp.dtb";
   liveEntry = id: title: dtb: extra: ''
     menuentry '${title}' --id ${id} {
       echo 'Dell live NixOS: ${id}, device tree ${dtb}, kernel ${kernelId}'
       echo 'Loading kernel and a large initrd; this can take a minute or two...'
-      linux /boot/Image ${init} ${params} pcie_aspm=off msm.separate_gpu_kms=1 modprobe.blacklist=msm dell.dt=${id}${extra}${darkParams}
+      linux /boot/Image ${init} ${params} pcie_aspm=off msm.separate_gpu_kms=1 modprobe.blacklist=msm,qcom_q6v5_pas dell.dt=${id}${extra}${darkParams}
       devicetree /boot/dtb/${dtb}
       initrd /boot/initrd
     }
@@ -153,7 +153,7 @@ in {
   # this laptop's Windows driver store. It is not copied into the repository:
   # fetch it at boot from the Windows partition (mounted read-only) into a
   # RAM-only firmware directory, then load the msm driver, which is kept from
-  # auto-loading by modprobe.blacklist=msm so that it cannot ask for the file
+  # auto-loading by modprobe.blacklist=msm,qcom_q6v5_pas so that it cannot ask for the file
   # too early. Does nothing unless the device tree enables the GPU.
   systemd.services.dell-gpu-firmware = {
     description = "Fetch the GPU zap shader from the Windows partition and load msm";
@@ -183,11 +183,17 @@ in {
       chmod -R u+w /run/dell-fw
       mkdir -p /run/dell-fw/qcom/sc8180x/DELL/3420
       cp "$zap" /run/dell-fw/qcom/sc8180x/DELL/3420/qcdxkmsuc8180.mbn
+      # The ADSP (battery, charging, USB-C) is not started by firmware on this
+      # machine; Linux loads it. Its image is only in the Windows driver store.
+      adsp=$(find /run/dell-win/Windows/System32/DriverStore/FileRepository -maxdepth 2 -ipath '*qcsubsys_ext_adsp8180*' -name qcadsp8180.mbn | head -n 1)
+      if [ -n "$adsp" ]; then cp "$adsp" /run/dell-fw/qcom/sc8180x/DELL/3420/qcadsp8180.mbn; fi
       umount /run/dell-win || true
       echo -n /run/dell-fw > /sys/module/firmware_class/parameters/path
       sync
       sleep 3
       modprobe msm
+      # Only does anything when the device tree enables remoteproc@17300000.
+      if [ -e /run/dell-fw/qcom/sc8180x/DELL/3420/qcadsp8180.mbn ]; then modprobe qcom_q6v5_pas || true; fi
     '';
   };
 

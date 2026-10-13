@@ -111,7 +111,7 @@ in {
     "pcie_aspm=off"
     "usbcore.autosuspend=-1"
     "msm.separate_gpu_kms=1"
-    "modprobe.blacklist=msm"
+    "modprobe.blacklist=msm,qcom_q6v5_pas"
   ];
   boot.initrd.includeDefaultModules = false;
   boot.initrd.availableKernelModules = [
@@ -184,9 +184,15 @@ in {
       chmod -R u+w /run/dell-fw
       mkdir -p /run/dell-fw/qcom/sc8180x/DELL/3420
       cp "$zap" /run/dell-fw/qcom/sc8180x/DELL/3420/qcdxkmsuc8180.mbn
+      # The ADSP (battery, charging, USB-C) is not started by firmware on this
+      # machine; Linux loads it. Its image is only in the Windows driver store.
+      adsp=$(find /run/dell-win/Windows/System32/DriverStore/FileRepository -maxdepth 2 -ipath '*qcsubsys_ext_adsp8180*' -name qcadsp8180.mbn | head -n 1)
+      if [ -n "$adsp" ]; then cp "$adsp" /run/dell-fw/qcom/sc8180x/DELL/3420/qcadsp8180.mbn; fi
       umount /run/dell-win || true
       echo -n /run/dell-fw > /sys/module/firmware_class/parameters/path
       modprobe msm
+      # Only does anything when the device tree enables remoteproc@17300000.
+      if [ -e /run/dell-fw/qcom/sc8180x/DELL/3420/qcadsp8180.mbn ]; then modprobe qcom_q6v5_pas || true; fi
     '';
   };
 
