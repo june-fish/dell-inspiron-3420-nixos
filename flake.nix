@@ -127,6 +127,11 @@
                 # Built in so that it can guard the boot itself (see
                 # qcom_wdt.early_enable in the local kernel tree).
                 QCOM_WDT = mkForce yes;
+                # The display clock controller parks the MDP clock on XO when it
+                # probes, which ends the firmware picture. As a module (and
+                # blacklisted in the display test entry) it only touches
+                # hardware when loaded by hand: modprobe dispcc_sm8250.
+                SM_DISPCC_8250 = mkForce module;
                 SYSFB_SIMPLEFB = yes;
                 FB = yes;
                 FB_EFI = yes;

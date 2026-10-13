@@ -19,10 +19,10 @@ Updated 2026-10-13. Details and evidence for every line are in
 | RTC | Works | offset from UEFI variable |
 | Battery, charging status | Works in the ADSP tree | Linux boots the ADSP itself |
 | USB-C port control (UCSI) | Ports register | but starting the ADSP powers off the USB-C port in use; needs a replug test by hand |
-| Lid switch | Registered, untested | needs someone to close the lid |
+| Lid switch | Not working | not on the pin assumed (TLMM 121 never changes) |
 | Power key | Described, disabled | changes reboot behaviour; test with someone present |
 | Bluetooth | Not working | chip's BT core never answers; enable line alone is not enough |
-| Audio | Partly | DSP services, sound card and WCD9340 codec come up; silent playback to the headphone path runs; speakers (amplifiers not found) and microphones (record zeros) do not work yet; nobody has listened |
+| Audio | Headphones work | WCD9340 codec over SLIMbus; tone heard in earbuds. Speakers (amplifiers not found) and microphones (record zeros) do not work yet |
 | Camera | Not started | |
 | Watchdog | Works | hung test boots reset themselves; test boots without network reboot after ~4 min |
 | Suspend | Not started | all sleep states are refused on purpose |

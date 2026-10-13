@@ -23,11 +23,17 @@ let
   # boot text back for filming.
   darkParams = "";
   testDtb = "sc8180xp-dell-adsp.dtb";
-  liveEntry = id: title: dtb: extra: ''
+  # Native display test: nothing display-related loads by itself in this
+  # entry (dispcc_sm8250 and msm blacklisted, dell-gpu-firmware masked); the
+  # clock controller and msm are loaded by hand over SSH. Never the default.
+  displayDtb = "sc8180xp-dell-display.dtb";
+  liveEntry = liveEntryBl "";
+  # blacklist: extra modules (",name,...") to keep from loading by themselves.
+  liveEntryBl = blacklist: id: title: dtb: extra: ''
     menuentry '${title}' --id ${id} {
       echo 'Dell live NixOS: ${id}, device tree ${dtb}, kernel ${kernelId}'
       echo 'Loading kernel and a large initrd; this can take a minute or two...'
-      linux /boot/Image ${init} ${params} pcie_aspm=off msm.separate_gpu_kms=1 modprobe.blacklist=msm,qcom_q6v5_pas dell.dt=${id}${extra}${darkParams}
+      linux /boot/Image ${init} ${params} pcie_aspm=off msm.separate_gpu_kms=1 modprobe.blacklist=msm,qcom_q6v5_pas${blacklist} dell.dt=${id}${extra}${darkParams}
       devicetree /boot/dtb/${dtb}
       initrd /boot/initrd
     }
@@ -50,6 +56,7 @@ let
     ${liveEntry "test" "Dell live NixOS, device tree under test" testDtb " qcom_wdt.early_enable=1 watchdog.open_timeout=300 panic=10"}
     ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB, NVMe, Wi-Fi, keyboard, touchpad, GPU)" dtbName ""}
     ${liveEntry "test-verbose" "Dell live NixOS, test device tree, verbose" testDtb " keep_bootcon ignore_loglevel"}
+    ${liveEntryBl ",dispcc_sm8250" "display" "Dell live NixOS, native display test" displayDtb " cma=256M msm.kms_no_iommu=1 systemd.mask=dell-gpu-firmware.service qcom_wdt.early_enable=1 watchdog.open_timeout=300 panic=10"}
   '');
 in {
   imports = [ "${modulesPath}/installer/netboot/netboot-minimal.nix" ];
@@ -288,7 +295,7 @@ in {
     grub-script-check efi/EFI/BOOT/grub.cfg
     touch efi/EFI/dell-live
     cp ${kernel}/Image efi/boot/Image
-    cp ${usbDtbs}/${dtbName} ${usbDtbs}/${testDtb} efi/boot/dtb/
+    cp ${usbDtbs}/${dtbName} ${usbDtbs}/${testDtb} ${usbDtbs}/${displayDtb} efi/boot/dtb/
     grub-editenv efi/EFI/BOOT/grubenv create
     grub-editenv efi/EFI/BOOT/grubenv set rotate=0
     cp ${config.system.build.netbootRamdisk}/initrd efi/boot/initrd
