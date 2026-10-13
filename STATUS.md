@@ -19,7 +19,7 @@ Updated 2026-10-13. Details and evidence for every line are in
 | RTC | Works | offset from UEFI variable |
 | Battery, charging status | Works in the ADSP tree | Linux boots the ADSP itself |
 | USB-C port control (UCSI) | Ports register | but starting the ADSP powers off the USB-C port in use; needs a replug test by hand |
-| Lid switch | Not working | not on the pin assumed (TLMM 121 never changes) |
+| Lid switch | Unclear | ACPI confirms TLMM 121; one test saw no change, but the poll probably started after the lid was already reopened. Retest |
 | Power key | Described, disabled | changes reboot behaviour; test with someone present |
 | Bluetooth | Not working | chip's BT core never answers; enable line alone is not enough |
 | Audio | Headphones work | WCD9340 codec over SLIMbus; tone heard in earbuds. Speakers (amplifiers not found) and microphones (record zeros) do not work yet |
