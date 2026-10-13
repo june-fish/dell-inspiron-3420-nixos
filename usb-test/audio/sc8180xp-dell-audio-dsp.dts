@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* AUDIO STAGE 2: a sound card with NO real codec, to prove the whole
+ * Linux <-> ADSP PCM path silently: ALSA front end (q6asm) -> q6adm/q6routing
+ * -> an AFE port. The back end is the ADSP's Quaternary MI2S port with the
+ * kernel's stub S/PDIF transmitter ("linux,spdif-dit", CONFIG_SND_SOC_SPDIF=m,
+ * already built) as codec. No TLMM pin is muxed to qua_mi2s (136-142 stay as
+ * they are; 139 is the webcam enable), so nothing leaves the SoC and nothing
+ * can be heard.
+ *
+ * !! FIRST DMA OF THE AUDIO WORK. Opening a PCM makes the ADSP read and write
+ * a Linux buffer through the apps SMMU with stream ID 0x1b21. Without the
+ * pass-through entry below that access faults and the machine resets.
+ *
+ * ---- stream ID -------------------------------------------------------------
+ * IORT named component \_SB.ADSP.SLM1.ADCM, first mapping: input 0x07030000 ->
+ * output 0x1B21 (IORT.dsl:1327-1329); qcadcm8180.inf:75 "AudioAridBase" =
+ * 0x07030000 is that same input ID, i.e. 0x1b21 is the audio shared-memory
+ * stream. Same low bits as SDM845's q6asm stream (sdm845.dtsi:966, 0x1821).
+ *
+ * ---- why q6asm-dais has an "iommus" property although the SMMU is off ------
+ * q6asm-dai.c:1311-1315 parses "iommus" BY HAND and takes (SID & 0xf) = 1 as
+ * the "SMMU SID index" that it puts in bits 32+ of every buffer address it
+ * sends to the DSP (q6asm-dai.c:449-452). The DSP uses that index to pick the
+ * stream it accesses the buffer with. Without the property the index is 0 and
+ * the DSP would use a stream nobody has an entry for.
+ * The property does NOT attach the device to an IOMMU here, because
+ * iommu@15000000 is status = "disabled" in every tree of this recipe:
+ *   - of_iommu_xlate() returns -ENODEV for an unavailable IOMMU node
+ *     (drivers/iommu/of_iommu.c:28) and of_dma_configure_id() "takes all other
+ *     IOMMU errors to mean we'll just carry on without it" (of/device.c:159);
+ *   - fw_devlink ignores suppliers that are not available (of/property.c:1269),
+ *     so no probe deferral.
+ * So the buffer comes from dma-direct (32-bit coherent mask -> below 4 GiB,
+ * which the "| sid << 32" encoding needs), its DMA address is the physical
+ * address, and the pass-through entry makes the DSP's view identical.
+ * default.nix must NOT fdtput -d this property (the snippet has a test).
+ *
+ * ---- test (silent) ---------------------------------------------------------
+ *   modprobe snd-soc-spdif-tx        (if not auto-loaded by the DT alias)
+ *   cat /proc/asound/cards           card "DellInspiron14" / sdm845
+ *   cat /proc/asound/pcm             00-00: MultiMedia1 (*) ...
+ *   amixer -c0 cset name='QUAT_MI2S_RX Audio Mixer MultiMedia1' 1
+ *   aplay -D plughw:0,0 -f S16_LE -r 48000 -c 2 -d 5 /dev/zero ; echo $?
+ * PASS = aplay runs for 5 s of wall-clock time and exits 0: the DSP opened the
+ * ASM stream, mapped the shared buffer, started the AFE port and consumed
+ * 5 s of samples at its own clock. "time aplay ..." much shorter or an
+ * immediate error = look at dmesg (q6asm/q6afe/q6adm lines).
+ * FAIL-HARD = the machine resets at aplay: SMMU fault, the entry is wrong.
+ */
+#include "audio/sc8180xp-dell-audio-apr.dts"
+#include <dt-bindings/sound/qcom,q6dsp-lpass-ports.h>
+
+/ {
+	/* Stub codec for the test back end; replaced by the WCD9340 in
+	 * stage 3 (which deletes this node and the link below).
+	 */
+	audio_stub_codec: audio-codec-stub {
+		compatible = "linux,spdif-dit";
+		#sound-dai-cells = <0>;
+	};
+
+	/* Machine driver: sound/soc/qcom/sdm845.c. It is the only upstream
+	 * machine driver for "WCD934x on SLIMbus + WSA881x + q6afe/q6asm over
+	 * APR" (it serves the DB845c and the Lenovo Yoga C630, the SDM850
+	 * ancestor of this laptop's reference design). Nothing in it is
+	 * SDM845-specific for the paths used here, so the generic compatible
+	 * is used as fallback and NO kernel patch is needed (sdm845.c:574 asks
+	 * not to grow the list). Card driver name is "sdm845"; UCM looks it up
+	 * as ucm2/conf.d/sdm845/<model>.conf.
+	 */
+	sound: sound {
+		compatible = "dell,inspiron-14-3420-sndcard", "qcom,sdm845-sndcard";
+		model = "Dell-Inspiron-14-3420";
+
+		mm1-dai-link {
+			link-name = "MultiMedia1";
+
+			cpu {
+				sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA1>;
+			};
+		};
+
+		mm2-dai-link {
+			link-name = "MultiMedia2";
+
+			cpu {
+				sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA2>;
+			};
+		};
+
+		mm3-dai-link {
+			link-name = "MultiMedia3";
+
+			cpu {
+				sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA3>;
+			};
+		};
+
+		/* Shape of sdm845-db845c.dts:854 (its HDMI link). For this
+		 * port sdm845.c only asks the DSP for the Quaternary MI2S bit
+		 * clock (sdm845.c:366-373) and calls nothing codec-specific.
+		 * Do NOT use PRIMARY_MI2S for a stub: sdm845.c:188-200 calls
+		 * rt5663 functions on that port's codec.
+		 */
+		dsp-test-dai-link {
+			link-name = "DSP Loop Test";
+
+			cpu {
+				sound-dai = <&q6afedai QUATERNARY_MI2S_RX>;
+			};
+
+			platform {
+				sound-dai = <&q6routing>;
+			};
+
+			codec {
+				sound-dai = <&audio_stub_codec>;
+			};
+		};
+	};
+};
+
+&{/soc/smmu-passthrough@15000000} {
+	/* Property override: the three QUP wrapper streams of the bt tree
+	 * (sc8180xp-dell-bt.dts:36) repeated, plus the audio stream.
+	 * <stream-id mask context-bank>; context bank 3 is the one firmware
+	 * left in bypass for USB.
+	 */
+	qcom,streams = <0x4c3 0 3>, <0x603 0 3>, <0x7a3 0 3>,
+		       <0x1b21 0 3>;
+};
+
+&q6asmdai {
+	/* See the header: parsed for the SID index only. */
+	iommus = <&apps_smmu 0x1b21 0x0>;
+};
+
+&q6afedai {
+	/* sdm845-db845c.dts:753. One data line is enough for the test. */
+	dai@22 {
+		reg = <QUATERNARY_MI2S_RX>;
+		qcom,sd-lines = <0>;
+	};
+};

@@ -1,0 +1,339 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* AUDIO STAGE 3: SLIMbus + the WCD9340 codec. Headphone jack and the codec's
+ * capture paths; speaker amplifiers are stage 4.
+ *
+ * ---- what the codec is and how it is wired (evidence) -----------------------
+ * Codec     WCD9340 ("Aqstic"): Codec_cal.acdb and Speaker_cal.acdb of
+ *           qcacsp_cls8180.inf carry CDCNAME "WCD9340.1.0"; qcauddev8180.inf
+ *           [AUDDReg_CLS_8180] MajorVersion 3 / MinorVersion 2 ("2 for 850 and
+ *           8180"), Bustype 0 (SLIMbus), IsWDSPAvailable 1, IsMBHCReq 1.
+ *           This laptop is the "CLS" (clamshell) reference platform:
+ *           DSDT.dsl:128 PSUB "CLS08180", AUDD._SUB "CLSA8180" (PLST == 1,
+ *           DSDT.dsl:151, 77017-77027).
+ * Bus       \_SB.ADSP.SLM1 (DSDT.dsl:76976): NGD at 0x171C0000 + 0x2C000,
+ *           Interrupt 0xC3 = SPI 163. Its BAM is \_SB.BAM5 (DSDT.dsl:70092):
+ *           0x17184000 + 0x32000, Interrupt 0xC4 = SPI 164; qcslimbus8180.inf:76
+ *           "BamBaseAddr" 0x17184000, :72 "MyEE" 1. Same addresses and
+ *           interrupts as SDM845 (sdm845.dtsi:4044, :5485).
+ * Reset     TLMM 143: AUDD _CRS GpioIo pin 0x8F (DSDT.dsl:77030-77037); the
+ *           INF has exactly one GPIO for AUDD (NoofGPIOs 1). SM8150 reference
+ *           boards use the same pin for the WCD934x reset.
+ * Interrupt TLMM 123: AUDD _CRS GpioInt pin 0x0100 (DSDT.dsl:77039) is a
+ *           "virtual" pin. GIO0 _CRS (DSDT.dsl:91151-91200) lists the PDC wake
+ *           interrupts after the three TLMM summary lines; virtual pin
+ *           0x100 + 0x40*n is entry 4+n of that list. Calibration: 0x140 is
+ *           the lid event (_AEI, DSDT.dsl:91232) -> entry 5 = 0x259 = SPI 569 =
+ *           PDC 89 = TLMM 121, which is the lid switch that already works;
+ *           0x180 (PCIe port wake) -> 0x22C = PDC 44 = TLMM 37, the upstream
+ *           pcie0 wake pin. So 0x100 -> entry 4 = 0x25B = SPI 571 = PDC 91 =
+ *           TLMM 123 (pinctrl-sc8180x.c:1582 {123, 91}). Edge/ActiveHigh/
+ *           PullDown in ACPI; SM8150 reference boards use 123 as well.
+ * Clock     RPMH_LN_BB_CLK2: PEP votes PPP_RESOURCE_ID_CXO_BUFFERS_BBCLK2_A
+ *           for AUDD component 0 (DSDT.dsl:3113); 9.6 MHz MCLK
+ *           (mclk_speed 2 in the INF; sdm845-wcd9340.dtsi:36).
+ * Supply    L14E at 1.8 V is the ONLY rail Windows votes for the codec
+ *           (PEP AUDD component 4, DSDT.dsl:3201: LDO14_E, 0x1B7740 uV) and no
+ *           other device in the DSDT uses L14E. The codec's other 1.8 V
+ *           inputs must therefore be on an always-on rail. ASSUMPTION: all
+ *           five supply names are pointed at L14E so that it is on whenever
+ *           the driver is; the driver only enables/disables them.
+ * WDSP SPI  AUDD also has SpiSerialBus on \_SB.SPI4 (0x0088C000, 24 MHz,
+ *           TLMM 144-147 function qup3) for the codec's voice-wakeup DSP
+ *           (qcwdsp8180.mbn). Linux's wcd934x driver does not use it: nothing
+ *           here, and no firmware file is needed for the codec.
+ * MBHC      \_SB...AUDD.MBHC (DSDT.dsl:77067) on this variant has one output
+ *           GPIO, TLMM 125 (0x7D, PullUp, OutputOnly). Function unknown
+ *           (headset-jack switch / US-EURO select?). NOT touched here; it
+ *           reads "in low, pull down" today.
+ *
+ * ---- DMA / stream IDs --------------------------------------------------------
+ * !! The SLIMbus BAM is a bus master. The NGD driver hands it message
+ * buffers from dma_alloc_coherent (qcom-ngd-ctrl.c:688, :726) and the BAM
+ * driver its descriptor FIFOs. IORT \_SB.ADSP.SLM1.ADCM (IORT.dsl:1324-1364):
+ *   0x1B21              audio shared memory (stage 2)
+ *   0x1B46              \
+ *   0x1B4D..0x1B51      / exactly the set {0x1b46/0x8, 0x1b4d/0x2, 0x1b50/0x1}
+ *                         that the SM8150 vendor tree gives the audio SLIMbus
+ *                         controller (from memory of that tree; the IORT set is
+ *                         what was verified)
+ *   0x1B53              (vendor tree: second, Bluetooth SLIMbus = SLM2)
+ *   0x1B58, 0x1B5C..0x1B5E  not identified
+ * All twelve are passed through below, so whichever one the BAM really uses
+ * is covered. The first SLIMbus DMA happens when the ADSP's "slimbus" QMI
+ * service appears and the NGD driver powers the bus up, i.e. at boot (ADSP
+ * running + slim_qcom_ngd_ctrl loaded), with nobody opening a PCM.
+ * The BAM node has NO iommus (sdm845 has one) and the NGD node neither.
+ *
+ * The BAM is "controlled remotely": the LPASS clocks it only while the bus is
+ * powered. With num-channels and qcom,num-ees given, bam_dma touches no
+ * register at probe (bam_dma.c:1203-1217); the first access is from the NGD
+ * driver after the DSP acknowledged the power request.
+ *
+ * ---- pins --------------------------------------------------------------------
+ * SLIMbus clock/data are TLMM 149/150 (function lpass_slimbus,
+ * pinctrl-sc8180x.c:1517-1518; 151 is the unused second data line, 152 is the
+ * Type-C SBU mux enable on this board). On the live machine with the ADSP
+ * never started they read "in low func0 pull down", i.e. plain GPIOs, and the
+ * PEP table has no pin entries for SLM1, so Linux muxes them here.
+ * CHECK FIRST in a boot where the ADSP runs but this tree is not used:
+ * if /sys/kernel/debug/gpio already shows func1 on 149/150 the DSP does it
+ * by itself and the state below is merely redundant.
+ * ASSUMPTION: 8 mA drive (no board data); pulls left as firmware set them.
+ *
+ * ---- what to check -----------------------------------------------------------
+ *   dmesg | grep -iE 'slim|ngd|wcd|bam'
+ *       good: no "QMI wait timeout", no "capability exchange timed-out",
+ *             no "TX timed out"; wcd934x-codec / gpio-wcd934x devices bound
+ *       "Failed to bring up WCD934X" / "Failed to get logical address":
+ *             codec not answering -> reset pin, L14E, MCLK or SLIMbus pins
+ *   ls /sys/bus/slimbus/devices          217:250:0:0 and 217:250:1:0
+ *   grep -E 'gpio(123|143|149|150) ' /sys/kernel/debug/gpio
+ *   cat /proc/asound/cards /proc/asound/pcm
+ *   Silent stream test (no headphones plugged, nothing audible anyway):
+ *     amixer -c0 cset name='SLIMBUS_0_RX Audio Mixer MultiMedia1' 1
+ *     amixer -c0 cset name='SLIM RX1 MUX' AIF1_PB
+ *     amixer -c0 cset name='SLIM RX2 MUX' AIF1_PB
+ *     amixer -c0 cset name='RX INT1_2 MUX' RX1
+ *     amixer -c0 cset name='RX INT2_2 MUX' RX2
+ *     amixer -c0 cset name='RX INT1 DEM MUX' CLSH_DSM_OUT
+ *     amixer -c0 cset name='RX INT2 DEM MUX' CLSH_DSM_OUT
+ *     aplay -D plughw:0,0 -f S16_LE -r 48000 -c 2 -d 5 /dev/zero; echo $?
+ *   Jack detection can be watched without sound: evtest on the
+ *   "Dell-Inspiron-14-3420 Headset Jack" input device (needs someone to plug).
+ */
+#include "audio/sc8180xp-dell-audio-dsp.dts"
+
+/* Stage 2's stub back end goes away. */
+/delete-node/ &audio_stub_codec;
+
+/ {
+	soc {
+		/* sdm845.dtsi:5485. reg size from DSDT BAM5 (0x32000; pipe n is
+		 * at 0x13000 + n * 0x1000, so 31 pipes fit: num-channels).
+		 * qcom,ee = "MyEE" (qcslimbus8180.inf:72); four execution
+		 * environments = "EEAssign" has four entries (:71).
+		 */
+		slimbam: dma-controller@17184000 {
+			compatible = "qcom,bam-v1.7.4", "qcom,bam-v1.7.0";
+			qcom,controlled-remotely;
+			reg = <0x0 0x17184000 0x0 0x32000>;
+			num-channels = <31>;
+			interrupts = <GIC_SPI 164 IRQ_TYPE_LEVEL_HIGH>;
+			#dma-cells = <1>;
+			qcom,ee = <1>;
+			qcom,num-ees = <4>;
+		};
+
+		/* sdm845.dtsi:4044. ASSUMPTION: message-queue pipes 3 (rx) and
+		 * 4 (tx) as on SDM845/MSM8996; both are "2 * EE + 1" and
+		 * "2 * EE + 2" for EE 1. A wrong pipe shows as "TX timed out"
+		 * right after "SLIM QMI power request", not as a reset.
+		 */
+		slim: slim-ngd@171c0000 {
+			compatible = "qcom,slim-ngd-v2.1.0";
+			reg = <0x0 0x171c0000 0x0 0x2c000>;
+			interrupts = <GIC_SPI 163 IRQ_TYPE_LEVEL_HIGH>;
+
+			dmas = <&slimbam 3>, <&slimbam 4>;
+			dma-names = "rx", "tx";
+
+			pinctrl-0 = <&lpass_slimbus_default>;
+			pinctrl-names = "default";
+
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			/* sdm845-wcd9340.dtsi, values changed for this board
+			 * are marked.
+			 */
+			slim@1 {
+				reg = <1>;
+				#address-cells = <2>;
+				#size-cells = <0>;
+
+				wcd9340_ifd: ifd@0,0 {
+					compatible = "slim217,250";
+					reg = <0 0>;
+				};
+
+				wcd9340: codec@1,0 {
+					compatible = "slim217,250";
+					reg = <1 0>;
+					slim-ifc-dev = <&wcd9340_ifd>;
+
+					#sound-dai-cells = <1>;
+
+					/* board: TLMM 123 */
+					interrupts-extended = <&tlmm 123 IRQ_TYPE_LEVEL_HIGH>;
+					interrupt-controller;
+					#interrupt-cells = <1>;
+
+					clock-names = "extclk";
+					clocks = <&rpmhcc RPMH_LN_BB_CLK2>;
+
+					#clock-cells = <0>;
+					clock-frequency = <9600000>;
+					clock-output-names = "mclk";
+
+					pinctrl-0 = <&wcd_intr_default>;
+					pinctrl-names = "default";
+
+					/* board: TLMM 143 */
+					reset-gpios = <&tlmm 143 GPIO_ACTIVE_HIGH>;
+
+					/* board: see "Supply" in the header */
+					vdd-buck-supply = <&vreg_l14e>;
+					vdd-buck-sido-supply = <&vreg_l14e>;
+					vdd-tx-supply = <&vreg_l14e>;
+					vdd-rx-supply = <&vreg_l14e>;
+					vdd-io-supply = <&vreg_l14e>;
+
+					qcom,micbias1-microvolt = <1800000>;
+					qcom,micbias2-microvolt = <1800000>;
+					qcom,micbias3-microvolt = <1800000>;
+					qcom,micbias4-microvolt = <1800000>;
+
+					/* ASSUMPTION: headset thresholds of the
+					 * Yoga C630 (sdm850-lenovo-yoga-c630.dts:
+					 * 974-976); only jack/button detection
+					 * depends on them.
+					 */
+					qcom,mbhc-buttons-vthreshold-microvolt = <75000 150000 237000 500000 500000 500000 500000 500000>;
+					qcom,mbhc-headset-vthreshold-microvolt = <1700000>;
+					qcom,mbhc-headphone-vthreshold-microvolt = <50000>;
+
+					#address-cells = <1>;
+					#size-cells = <1>;
+
+					wcdgpio: gpio-controller@42 {
+						compatible = "qcom,wcd9340-gpio";
+						gpio-controller;
+						#gpio-cells = <2>;
+						reg = <0x42 0x2>;
+					};
+
+					/* The codec's SoundWire master for the
+					 * speaker amplifiers; enabled in stage 4.
+					 */
+					swm: soundwire@c85 {
+						compatible = "qcom,soundwire-v1.3.0";
+						reg = <0xc85 0x40>;
+						interrupts-extended = <&wcd9340 20>;
+
+						qcom,dout-ports = <6>;
+						qcom,din-ports = <2>;
+						qcom,ports-sinterval-low = /bits/ 8 <0x07 0x1f 0x3f 0x7 0x1f 0x3f 0x0f 0x0f>;
+						qcom,ports-offset1 = /bits/ 8 <0x01 0x02 0x0c 0x6 0x12 0x0d 0x07 0x0a>;
+						qcom,ports-offset2 = /bits/ 8 <0x00 0x00 0x1f 0x00 0x00 0x1f 0x00 0x00>;
+
+						#sound-dai-cells = <1>;
+						clocks = <&wcd9340>;
+						clock-names = "iface";
+						#address-cells = <2>;
+						#size-cells = <0>;
+
+						status = "disabled";
+					};
+				};
+			};
+		};
+	};
+};
+
+&apps_rsc {
+	regulators-2 {
+		/* PMC8180 "E" LDO14, the codec rail. Not always-on: the codec
+		 * driver holds it. Voltage from the PEP vote (0x1B7740 uV).
+		 */
+		vreg_l14e: ldo14 {
+			regulator-name = "audio-l14e";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+	};
+};
+
+&tlmm {
+	wcd_intr_default: wcd-intr-default-state {
+		pins = "gpio123";
+		function = "gpio";
+		bias-pull-down;
+		drive-strength = <2>;
+	};
+
+	lpass_slimbus_default: lpass-slimbus-default-state {
+		pins = "gpio149", "gpio150";
+		function = "lpass_slimbus";
+		drive-strength = <8>;
+	};
+};
+
+&{/soc/smmu-passthrough@15000000} {
+	/* QUP wrappers (bt tree), audio shared memory (stage 2), then every
+	 * remaining stream of IORT \_SB.ADSP.SLM1.ADCM.
+	 */
+	qcom,streams = <0x4c3 0 3>, <0x603 0 3>, <0x7a3 0 3>,
+		       <0x1b21 0 3>,
+		       <0x1b46 0 3>,
+		       <0x1b4d 0 3>, <0x1b4e 0 3>, <0x1b4f 0 3>,
+		       <0x1b50 0 3>, <0x1b51 0 3>,
+		       <0x1b53 0 3>, <0x1b58 0 3>,
+		       <0x1b5c 0 3>, <0x1b5d 0 3>, <0x1b5e 0 3>;
+};
+
+&q6afedai {
+	/delete-node/ dai@22;
+};
+
+&sound {
+	/* sdm850-lenovo-yoga-c630.dts:671 without the speaker routes.
+	 * AMIC2 = headset microphone on every WCD934x reference design.
+	 * ASSUMPTION for the two internal microphones (Windows: one array of
+	 * two, qcaudminiportcls_extension8180.inf:129): digital microphones on
+	 * the codec, biased as on the DB845c (sdm845-db845c.dts:819-822). All
+	 * four DMIC inputs are routed so that each can be tried from
+	 * userspace; which two are real has to be found by recording.
+	 */
+	audio-routing =
+		"RX_BIAS", "MCLK",
+		"AMIC2", "MIC BIAS2",
+		"DMIC0", "MIC BIAS1",
+		"DMIC1", "MIC BIAS1",
+		"DMIC2", "MIC BIAS3",
+		"DMIC3", "MIC BIAS3";
+
+	/delete-node/ dsp-test-dai-link;
+
+	slim-dai-link {
+		link-name = "SLIM Playback";
+
+		cpu {
+			sound-dai = <&q6afedai SLIMBUS_0_RX>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+
+		codec {
+			sound-dai = <&wcd9340 0>;
+		};
+	};
+
+	slimcap-dai-link {
+		link-name = "SLIM Capture";
+
+		cpu {
+			sound-dai = <&q6afedai SLIMBUS_0_TX>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+
+		codec {
+			sound-dai = <&wcd9340 1>;
+		};
+	};
+};

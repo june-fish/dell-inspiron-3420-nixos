@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* AUDIO STAGE 1: the ADSP's audio services over APR. No sound card, no codec,
+ * no SLIMbus, NOTHING that does DMA. Needs no smmu-passthrough entry.
+ *
+ * Layering: adsp tree -> this -> audio-dsp -> audio-codec -> audio (final).
+ * Build exactly like the adsp tree (rpmhpd left enabled, see
+ * usb-test/audio/default.nix.snippet). No generate-soc.py change: upstream
+ * sc8180x.dtsi has no audio nodes at all, so everything is written out here.
+ *
+ * Why APR/"Elite" and not AudioReach: the image is ADSP.HT.5.1 (same family
+ * as SDM845/SM8150), and the Windows audio stack is the ADCM/ACDB one
+ * (qcadcm8180.inf, *.acdb in qcacsp_cls8180.inf). So the shape is
+ * sdm845.dtsi:932-980 (apr-v2 + q6core/q6afe/q6asm/q6adm), not the
+ * q6apm/q6prm "gpr" shape of sc8280xp. If "apr_audio_svc" does not show up in
+ * /sys/bus/rpmsg/devices but "adsp_apps" does, that assumption is wrong.
+ *
+ * Protection domain: "msm/adsp/audio_pd" is in the in-kernel pd-mapper table
+ * for qcom,sc8180x (qcom_pd_mapper.c:483 sc8180x_domains -> adsp_audio_pd).
+ * Windows also uses audio PDR (qcadcm8180.inf: EnableAudioPDR = TRUE). APR
+ * creates the service devices only once that domain reports "up".
+ *
+ * What to check after boot of this tree, ADSP started (all read-only):
+ *   ls /sys/bus/rpmsg/devices          expect ...apr_audio_svc.-1.-1
+ *   ls /sys/bus/apr/devices            expect aprsvc:service:4:3 (core),
+ *                                      :4:4 (afe), :4:7 (asm), :4:8 (adm)
+ *   lsmod | grep -E 'apr|q6|snd_q6'    q6core, q6afe, q6asm, q6adm,
+ *                                      q6afe_dai, q6asm_dai, q6routing loaded
+ *   dmesg | grep -iE 'apr|q6|pdr|audio_pd'
+ *   cat /proc/asound/cards             still "no soundcards" (expected)
+ * Nothing here can reset the machine: APR is GLINK (SMEM) messaging only.
+ */
+#include "adsp/sc8180xp-dell-adsp.dts"
+#include <dt-bindings/soc/qcom,apr.h>
+#include <dt-bindings/sound/qcom,q6afe.h>
+#include <dt-bindings/sound/qcom,q6asm.h>
+
+&remoteproc_adsp {
+	glink-edge {
+		/* sdm845.dtsi:932. Channel name and intents as there. */
+		apr {
+			compatible = "qcom,apr-v2";
+			qcom,glink-channels = "apr_audio_svc";
+			qcom,domain = <APR_DOMAIN_ADSP>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			qcom,intents = <512 20>;
+
+			service@3 {
+				reg = <APR_SVC_ADSP_CORE>;
+				compatible = "qcom,q6core";
+				qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
+			};
+
+			q6afe: service@4 {
+				compatible = "qcom,q6afe";
+				reg = <APR_SVC_AFE>;
+				qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
+
+				q6afedai: dais {
+					compatible = "qcom,q6afe-dais";
+					#address-cells = <1>;
+					#size-cells = <0>;
+					#sound-dai-cells = <1>;
+				};
+			};
+
+			q6asm: service@7 {
+				compatible = "qcom,q6asm";
+				reg = <APR_SVC_ASM>;
+				qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
+
+				/* No "iommus" here in stage 1: without a sound
+				 * card no PCM can be opened, so no buffer is
+				 * ever shared with the DSP. Stage 2 adds it.
+				 */
+				q6asmdai: dais {
+					compatible = "qcom,q6asm-dais";
+					#address-cells = <1>;
+					#size-cells = <0>;
+					#sound-dai-cells = <1>;
+
+					dai@0 {
+						reg = <MSM_FRONTEND_DAI_MULTIMEDIA1>;
+					};
+
+					dai@1 {
+						reg = <MSM_FRONTEND_DAI_MULTIMEDIA2>;
+					};
+
+					dai@2 {
+						reg = <MSM_FRONTEND_DAI_MULTIMEDIA3>;
+					};
+				};
+			};
+
+			q6adm: service@8 {
+				compatible = "qcom,q6adm";
+				reg = <APR_SVC_ADM>;
+				qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
+
+				q6routing: routing {
+					compatible = "qcom,q6adm-routing";
+					#sound-dai-cells = <0>;
+				};
+			};
+		};
+	};
+};

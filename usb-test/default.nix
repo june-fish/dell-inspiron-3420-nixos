@@ -582,4 +582,74 @@ pkgs.runCommand "dell-usb-test-dtb" {
   ! fdtget $c /backlight phandle 2>/dev/null
   test "$(fdtget -t s $c /soc/geniqup@cc0000/serial@c8c000 status)" = okay
   ! fdtget -l $c /soc/geniqup@cc0000/serial@c8c000 | grep -q bluetooth
+  # Audio trees, on top
+  # of the adsp tree. Same recipe as the adsp block: every interconnect
+  # provider, the BCM voter and iommu@15000000 disabled, rpmhpd LEFT ENABLED
+  # (the ADSP needs its "cx" domain), GCC's power-domains deleted.
+  # generate-soc.py needs no change: sc8180x.dtsi has no audio nodes, the
+  # audio sources write theirs out.
+  for t in audio-apr audio-dsp audio-codec audio; do
+    ${pkgs.buildPackages.gcc}/bin/${pkgs.stdenv.cc.targetPrefix}gcc -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
+      -I . -I ${./.} -I "$soc" -I ${kernelSource}/include \
+      ${./audio}/sc8180xp-dell-$t.dts > $t.dts
+    c=$out/sc8180xp-dell-$t.dtb
+    dtc -I dts -O dtb -o $c $t.dts
+    for node in /interconnect-mc-virt /interconnect-camnoc-virt /interconnect-qup-virt \
+                /soc/interconnect@1500000 /soc/interconnect@1620000 /soc/interconnect@16e0000 \
+                /soc/interconnect@1700000 /soc/interconnect@1720000 /soc/interconnect@1740000 \
+                /soc/interconnect@9680000 /soc/rsc@18200000/bcm-voter \
+                /soc/iommu@15000000; do
+      fdtput -t s $c "$node" status disabled
+    done
+    fdtput -d $c /soc/clock-controller@100000 power-domains
+    for u in a4f8800 a6f8800 a8f8800; do
+      fdtput -d $c /soc/usb@$u interconnects
+      fdtput -d $c /soc/usb@$u interconnect-names
+    done
+    fdtput -d $c /soc/usb@a4f8800/usb@a400000 iommus
+    fdtput -d $c /soc/usb@a6f8800/usb@a600000 iommus
+    fdtput -d $c /soc/usb@a8f8800/usb@a800000 iommus
+    fdtput -d $c /soc/pcie@1c18000 interconnects
+    fdtput -d $c /soc/pcie@1c18000 interconnect-names
+    fdtput -d $c /soc/pcie@1c18000 iommu-map
+    test "$(fdtget -t s $c /soc/remoteproc@17300000 status)" = okay
+    test "$(fdtget -t s $c /soc/iommu@15000000 status)" = disabled
+    test "$(fdtget -t s $c /soc/remoteproc@17300000/glink-edge/apr compatible)" = qcom,apr-v2
+  done
+  apr=/soc/remoteproc@17300000/glink-edge/apr
+  pt=/soc/smmu-passthrough@15000000
+  # Stage 1: no sound card, no DMA-capable audio device, pass-through list
+  # untouched (three QUP entries = 9 cells).
+  c=$out/sc8180xp-dell-audio-apr.dtb
+  ! fdtget $c /sound compatible 2>/dev/null
+  ! fdtget $c $apr/service@7/dais iommus 2>/dev/null
+  ! fdtget $c /soc/slim-ngd@171c0000 compatible 2>/dev/null
+  test "$(fdtget -t x $c $pt qcom,streams | wc -w)" = 9
+  # Stage 2: stub card; q6asm-dais keeps its "iommus" (parsed by the driver
+  # for the SID index only, the IOMMU node is disabled) and 0x1b21 is passed
+  # through. No SLIMbus yet.
+  c=$out/sc8180xp-dell-audio-dsp.dtb
+  test "$(fdtget -t x $c $apr/service@7/dais iommus | cut -d' ' -f2-)" = "1b21 0"
+  fdtget -t x $c $pt qcom,streams | grep -q '1b21 0 3'
+  test "$(fdtget -t x $c $pt qcom,streams | wc -w)" = 12
+  test "$(fdtget -t s $c /audio-codec-stub compatible)" = linux,spdif-dit
+  ! fdtget $c /soc/slim-ngd@171c0000 compatible 2>/dev/null
+  # Stages 3 and 4: SLIMbus BAM and NGD without iommus, all twelve
+  # \_SB.ADSP.SLM1.ADCM streams passed through (3 QUP + 12 = 45 cells).
+  for t in audio-codec audio; do
+    c=$out/sc8180xp-dell-$t.dtb
+    ! fdtget $c /soc/dma-controller@17184000 iommus 2>/dev/null
+    ! fdtget $c /soc/slim-ngd@171c0000 iommus 2>/dev/null
+    test "$(fdtget -t x $c $pt qcom,streams | wc -w)" = 45
+    for sid in 1b21 1b46 1b4d 1b4e 1b4f 1b50 1b51 1b53 1b58 1b5c 1b5d 1b5e; do
+      fdtget -t x $c $pt qcom,streams | grep -q "$sid 0 3"
+    done
+    ! fdtget $c /audio-codec-stub compatible 2>/dev/null
+    test "$(fdtget -t s $c /soc/slim-ngd@171c0000/slim@1/codec@1,0 compatible)" = slim217,250
+  done
+  sw=/soc/slim-ngd@171c0000/slim@1/codec@1,0/soundwire@c85
+  test "$(fdtget -t s $out/sc8180xp-dell-audio-codec.dtb $sw status)" = disabled
+  test "$(fdtget -t s $out/sc8180xp-dell-audio.dtb $sw status)" = okay
+  # The adsp tree itself is unchanged by any of this.
+  ! fdtget $out/sc8180xp-dell-adsp.dtb $apr compatible 2>/dev/null
 ''

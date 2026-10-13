@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* AUDIO STAGE 4 (final): speaker amplifiers on the codec's SoundWire bus.
+ *
+ * Whole chain: adsp/sc8180xp-dell-adsp.dts
+ *   -> audio/sc8180xp-dell-audio-apr.dts    APR services, no DMA
+ *   -> audio/sc8180xp-dell-audio-dsp.dts    stub sound card, stream 0x1b21
+ *   -> audio/sc8180xp-dell-audio-codec.dts  SLIMbus + WCD9340, 11 more streams
+ *   -> this file                            WSA881x x2 (no new DMA device)
+ *
+ * ---- evidence and assumptions ------------------------------------------------
+ * Windows drives two speaker amplifiers through the codec, with speaker
+ * protection (current/voltage feedback): qcauddev8180.inf [AUDDReg_CLS_8180]
+ * "SlaveInfo" 2 and "SwrSleep" (SoundWire), [AUDDReg_Common_8180]
+ * SpkrProt* keys, Speaker_cal.acdb device "SPEAKER_VI", and the stereo
+ * speaker endpoint in qcaudminiportcls_extension8180.inf:68-76. No amplifier
+ * has an I2C/I2S node or a GPIO of its own anywhere in the DSDT (AUDD has one
+ * GPIO, the codec reset). On the WCD934x reference design that is a pair of
+ * WSA881x on the codec's SoundWire master with their shutdown pins on codec
+ * GPIOs, exactly what the Yoga C630 has.
+ * NOT VERIFIED, cannot be read from ACPI or the INFs:
+ *   - part: WSA8810 (sdw10217201000) or WSA8815 (sdw10217211000);
+ *   - the two SoundWire unique IDs (DB845c: 1 and 2; Yoga C630: 3 and 4);
+ *   - which codec GPIOs drive the shutdown pins, and their polarity.
+ * The values below are the Yoga C630's (sdm850-lenovo-yoga-c630.dts:978-996).
+ *
+ * How to find the real values with this tree booted (read-only):
+ *   ls /sys/bus/soundwire/devices
+ * The driver binds to the two DT entries even before a chip answers, and its
+ * probe releases the shutdown pins. A chip that then enumerates with an ID
+ * that is not in the DT gets its own device, named with its real ID:
+ *   sdw:0:0:0217:2110:00:3  -> controller 0, link 0, mfg 0217, part 2110,
+ *                              class 00, unique ID 3 (soundwire/slave.c:51)
+ * (qcom.c qcom_swrm_enumerate -> sdw_slave_add). So:
+ *   only the two DT names, and "status" attached   -> values are right
+ *   extra entries with other part/unique numbers   -> put those in the DT
+ *   nothing attaches (dmesg: wsa881x ... timeout)   -> shutdown GPIO number or
+ *        polarity is wrong: try GPIO_ACTIVE_HIGH, then other wcdgpio indices
+ *        (the codec has 5: gpio-wcd934x.c WCD934X_NPINS)
+ * Each device directory has "status" (Attached/UNATTACHED) and
+ * "device_number" files; also dmesg | grep -iE 'soundwire|wsa881x'.
+ *
+ * ---- routing playback to the speakers (after the IDs are right) --------------
+ * UCM: the control names are those of alsa-ucm-conf's
+ * ucm2/Qualcomm/sdm845/Lenovo-YOGA-C630-13Q50 profile (same codec, same
+ * amplifier prefixes, same back ends). Install it for this card as
+ * ucm2/conf.d/sdm845/Dell-Inspiron-14-3420.conf. By hand:
+ *   amixer -c0 cset name='SLIMBUS_0_RX Audio Mixer MultiMedia1' 1
+ *   amixer -c0 cset name='SLIM RX6 MUX' AIF1_PB
+ *   amixer -c0 cset name='SLIM RX7 MUX' AIF1_PB
+ *   amixer -c0 cset name='RX INT7_1 MIX1 INP0' RX6
+ *   amixer -c0 cset name='RX INT8_1 MIX1 INP0' RX7
+ *   amixer -c0 cset name='COMP7 Switch' 1
+ *   amixer -c0 cset name='COMP8 Switch' 1
+ *   for s in SpkrLeft SpkrRight; do
+ *     amixer -c0 cset name="$s COMP Switch" 1
+ *     amixer -c0 cset name="$s BOOST Switch" 1
+ *     amixer -c0 cset name="$s DAC Switch" 1
+ *     amixer -c0 cset name="$s VISENSE Switch" 0
+ *   done
+ *   amixer -c0 cset name='RX7 Digital Volume' 60      # 0..124, 84 = 0 dB
+ *   amixer -c0 cset name='RX8 Digital Volume' 60
+ *   aplay -D plughw:0,0 some-48k-stereo.wav
+ * There is no speaker protection in the Linux path (Windows runs it in the
+ * DSP with Speaker_cal.acdb). Keep the digital volume moderate.
+ * Internal microphones: 'MultiMedia2 Mixer SLIMBUS_0_TX' 1, 'AIF1_CAP Mixer
+ * SLIM TX0' 1, 'CDC_IF TX0 MUX' DEC0, 'ADC MUX0' DMIC, 'DMIC MUX0' DMIC0..3,
+ * then arecord -D plughw:0,1; a live microphone shows non-zero samples even
+ * in a silent room, a floating input gives all zeros or a constant.
+ */
+#include "audio/sc8180xp-dell-audio-codec.dts"
+
+&swm {
+	status = "okay";
+
+	left_spkr: speaker@0,3 {
+		compatible = "sdw10217211000";
+		reg = <0 3>;
+		powerdown-gpios = <&wcdgpio 1 GPIO_ACTIVE_LOW>;
+		#thermal-sensor-cells = <0>;
+		sound-name-prefix = "SpkrLeft";
+		#sound-dai-cells = <0>;
+	};
+
+	right_spkr: speaker@0,4 {
+		compatible = "sdw10217211000";
+		reg = <0 4>;
+		powerdown-gpios = <&wcdgpio 2 GPIO_ACTIVE_LOW>;
+		#thermal-sensor-cells = <0>;
+		sound-name-prefix = "SpkrRight";
+		#sound-dai-cells = <0>;
+	};
+};
+
+&sound {
+	audio-routing =
+		"RX_BIAS", "MCLK",
+		"AMIC2", "MIC BIAS2",
+		"DMIC0", "MIC BIAS1",
+		"DMIC1", "MIC BIAS1",
+		"DMIC2", "MIC BIAS3",
+		"DMIC3", "MIC BIAS3",
+		"SpkrLeft IN", "SPK1 OUT",
+		"SpkrRight IN", "SPK2 OUT";
+
+	slim-dai-link {
+		codec {
+			sound-dai = <&left_spkr>, <&right_spkr>, <&swm 0>, <&wcd9340 0>;
+		};
+	};
+};

@@ -1,0 +1,361 @@
+From: display bring-up (Dell Inspiron 14 3420, sc8180xp)
+Subject: [PATCH] drm/msm: kms: scan out without an IOMMU (bring-up aid)
+
+Since c94fc6d35685 ("drm/msm: stop supporting no-IOMMU configuration")
+msm_kms_init_vm() fails with -ENODEV when neither the MDP/DPU device nor
+MDSS sits behind an IOMMU, and the phys-contig VRAM allocator the old
+fallback relied on is gone.  On this machine the firmware leaves the apps
+SMMU enabled with the MDSS stream (0x800/0x420) in a pass-through context
+bank and Linux's arm-smmu driver cannot be bound, so there is no IOMMU for
+the display and never will be until that is solved.
+
+With msm.kms_no_iommu=1 (default off, behaviour unchanged):
+
+ - msm_kms_init_vm() returns NULL instead of an error; kms->vm == NULL
+   (and kms->phys_scanout) means "the display is handed physical
+   addresses".  The device's coherent DMA mask is set to 32 bit.
+ - GEM objects created with MSM_BO_SCANOUT on such a device (dumb buffers,
+   the fbdev buffer) are backed by one dma_alloc_attrs() allocation (CMA)
+   instead of shmem pages.  They still have a page array, so mmap, vmap
+   and dma-buf export work unchanged.  They are never evicted or purged.
+ - msm_gem_get_and_pin_iova(obj, NULL, ...) pins the pages and returns the
+   physical address after checking that the object is contiguous and below
+   4 GiB (plane address registers are 32 bit).  Imported buffers pass only
+   if they are contiguous, e.g. from a CMA heap; GPU-allocated shmem
+   buffers are refused with -EINVAL at prepare_fb.
+ - msm_framebuffer_prepare() unwinds on failure.  Before, a failed prepare
+   left prepare_count at 1, so the next commit of the same fb "succeeded"
+   with iova 0.  With an IOMMU that is a fault; without one the DPU would
+   read physical address 0.
+
+Needs enough CMA: one 1920x1080 XRGB buffer is 8.3 MB (cma=256M).
+
+Compile-tested only (msm_gem.o, msm_kms.o, msm_fb.o built against the
+7.3.0-rc6 laptop kernel configuration, no warnings).  Never run.
+---
+--- a/drivers/gpu/drm/msm/msm_fb.c
++++ b/drivers/gpu/drm/msm/msm_fb.c
+@@ -90,10 +90,29 @@
+ 		drm_dbg_state(fb->dev, "FB[%u]: iova[%d]: %08llx (%d)\n",
+ 			      fb->base.id, i, msm_fb->iova[i], ret);
+ 		if (ret)
+-			return ret;
++			goto fail;
+ 	}
+ 
+ 	return 0;
++
++fail:
++	/*
++	 * Undo everything, including prepare_count.  Otherwise the next
++	 * prepare of this fb returns 0 without pinning anything and the
++	 * plane is programmed with address 0, which without an IOMMU is a
++	 * real (and not ours to read) physical address.
++	 */
++	msm_gem_vma_put(fb->obj[i]);
++	while (--i >= 0) {
++		msm_gem_unpin_iova(fb->obj[i], vm);
++		msm_gem_vma_put(fb->obj[i]);
++	}
++	memset(msm_fb->iova, 0, sizeof(msm_fb->iova));
++	atomic_dec(&msm_fb->prepare_count);
++	if (needs_dirtyfb)
++		refcount_dec(&msm_fb->dirtyfb);
++
++	return ret;
+ }
+ 
+ void msm_framebuffer_cleanup(struct drm_framebuffer *fb, bool needed_dirtyfb)
+--- a/drivers/gpu/drm/msm/msm_gem.c
++++ b/drivers/gpu/drm/msm/msm_gem.c
+@@ -4,6 +4,7 @@
+  * Author: Rob Clark <robdclark@gmail.com>
+  */
+ 
++#include <linux/dma-direct.h>
+ #include <linux/dma-map-ops.h>
+ #include <linux/vmalloc.h>
+ #include <linux/spinlock.h>
+@@ -108,6 +109,10 @@
+ #ifdef CONFIG_DRM_MSM_KMS
+ 	struct drm_exec exec;
+ 
++	/* KMS without an IOMMU: there is no VM and never was a VMA. */
++	if (!priv->kms->vm)
++		return;
++
+ 	msm_gem_lock_vm_and_obj(&exec, obj, priv->kms->vm);
+ 	put_iova_spaces(obj, priv->kms->vm, true, "vma_put");
+ 	drm_exec_fini(&exec);     /* drop locks */
+@@ -185,6 +190,72 @@
+ 	mutex_unlock(&dev->gem_lru_mutex);
+ }
+ 
++/*
++ * KMS without an IOMMU (msm.kms_no_iommu=1): the display controller is handed
++ * physical addresses, so whatever it scans out must be one physically
++ * contiguous block below 4 GiB.  Scanout buffers allocated on such a device
++ * (dumb buffers, the fbdev buffer) therefore come from the DMA allocator, i.e.
++ * CMA, instead of shmem.  Everything else (mmap, vmap, dma-buf export) keeps
++ * working from the page array as usual.
++ */
++static bool needs_contig_pages(struct drm_gem_object *obj)
++{
++#ifdef CONFIG_DRM_MSM_KMS
++	struct msm_drm_private *priv = obj->dev->dev_private;
++
++	return priv->kms && priv->kms->phys_scanout &&
++		(to_msm_bo(obj)->flags & MSM_BO_SCANOUT);
++#else
++	return false;
++#endif
++}
++
++static struct page **get_pages_contig(struct drm_gem_object *obj)
++{
++	struct msm_gem_object *msm_obj = to_msm_bo(obj);
++	struct device *dev = obj->dev->dev;
++	size_t i, npages = obj->size >> PAGE_SHIFT;
++	struct page **p;
++	unsigned long pfn;
++	dma_addr_t dma;
++	void *cookie;
++
++	p = kvmalloc_array(npages, sizeof(*p), GFP_KERNEL);
++	if (!p)
++		return ERR_PTR(-ENOMEM);
++
++	cookie = dma_alloc_attrs(dev, obj->size, &dma, GFP_KERNEL | __GFP_NOWARN,
++				 DMA_ATTR_NO_KERNEL_MAPPING);
++	if (!cookie) {
++		DRM_DEV_ERROR(dev, "no contiguous memory for a %zu byte scanout buffer (raise cma=)\n",
++			      obj->size);
++		kvfree(p);
++		return ERR_PTR(-ENOMEM);
++	}
++
++	pfn = PHYS_PFN(dma_to_phys(dev, dma));
++	for (i = 0; i < npages; i++)
++		p[i] = pfn_to_page(pfn + i);
++
++	/* DMA_ATTR_NO_KERNEL_MAPPING memory is not cleared by the allocator. */
++	memset(page_address(p[0]), 0, obj->size);
++
++	msm_obj->contig_cookie = cookie;
++	msm_obj->contig_dma = dma;
++
++	return p;
++}
++
++static void put_pages_contig(struct drm_gem_object *obj)
++{
++	struct msm_gem_object *msm_obj = to_msm_bo(obj);
++
++	dma_free_attrs(obj->dev->dev, obj->size, msm_obj->contig_cookie,
++		       msm_obj->contig_dma, DMA_ATTR_NO_KERNEL_MAPPING);
++	msm_obj->contig_cookie = NULL;
++	kvfree(msm_obj->pages);
++}
++
+ static struct page **get_pages(struct drm_gem_object *obj)
+ {
+ 	struct msm_gem_object *msm_obj = to_msm_bo(obj);
+@@ -196,7 +267,10 @@
+ 		struct page **p;
+ 		size_t npages = obj->size >> PAGE_SHIFT;
+ 
+-		p = drm_gem_get_pages(obj);
++		if (needs_contig_pages(obj))
++			p = get_pages_contig(obj);
++		else
++			p = drm_gem_get_pages(obj);
+ 
+ 		if (IS_ERR(p)) {
+ 			DRM_DEV_ERROR(dev->dev, "could not get pages: %ld\n",
+@@ -220,7 +294,7 @@
+ 		/* For non-cached buffers, ensure the new pages are clean
+ 		 * because display controller, GPU, etc. are not coherent:
+ 		 */
+-		if (msm_obj->flags & MSM_BO_WC)
++		if ((msm_obj->flags & MSM_BO_WC) || msm_obj->contig_cookie)
+ 			sync_for_device(msm_obj);
+ 
+ 		update_lru(obj);
+@@ -246,7 +320,7 @@
+ 			 * pages are clean because display controller,
+ 			 * GPU, etc. are not coherent:
+ 			 */
+-			if (msm_obj->flags & MSM_BO_WC)
++			if ((msm_obj->flags & MSM_BO_WC) || msm_obj->contig_cookie)
+ 				sync_for_cpu(msm_obj);
+ 
+ 			sg_free_table(msm_obj->sgt);
+@@ -256,7 +330,10 @@
+ 
+ 		update_device_mem(obj->dev->dev_private, -obj->size);
+ 
+-		drm_gem_put_pages(obj, msm_obj->pages, true, false);
++		if (msm_obj->contig_cookie)
++			put_pages_contig(obj);
++		else
++			drm_gem_put_pages(obj, msm_obj->pages, true, false);
+ 
+ 		msm_obj->pages = NULL;
+ 		update_lru(obj);
+@@ -567,10 +644,57 @@
+ 	return ret;
+ }
+ 
++/*
++ * KMS without an IOMMU: "pinning" is pinning the pages, and the address the
++ * display controller gets is the physical address of the first one.  Works
++ * for our own contiguous scanout buffers and for imported buffers that happen
++ * to be contiguous (e.g. from a CMA dma-heap); anything else is refused,
++ * because the hardware would scan out whatever follows the first page.
++ */
++static int get_and_pin_phys(struct drm_gem_object *obj, uint64_t *iova)
++{
++	size_t i, npages = obj->size >> PAGE_SHIFT;
++	struct page **p;
++	phys_addr_t phys;
++	int ret = 0;
++
++	msm_gem_lock(obj);
++
++	p = msm_gem_pin_pages_locked(obj);
++	if (IS_ERR(p)) {
++		ret = PTR_ERR(p);
++		goto out;
++	}
++
++	for (i = 1; i < npages; i++) {
++		if (page_to_pfn(p[i]) != page_to_pfn(p[0]) + i)
++			break;
++	}
++
++	phys = page_to_phys(p[0]);
++	if (i < npages || (u64)phys + obj->size > SZ_4G) {
++		DRM_DEV_ERROR_RATELIMITED(obj->dev->dev,
++			"no IOMMU: cannot scan out a buffer that is %s (%s, %zu bytes)\n",
++			i < npages ? "not physically contiguous" : "above 4 GiB",
++			drm_gem_is_imported(obj) ? "imported" : "own", obj->size);
++		msm_gem_unpin_locked(obj);
++		ret = -EINVAL;
++		goto out;
++	}
++
++	*iova = phys;
++out:
++	msm_gem_unlock(obj);
++	return ret;
++}
++
+ /* get iova and pin it. Should have a matching put */
+ int msm_gem_get_and_pin_iova(struct drm_gem_object *obj, struct drm_gpuvm *vm,
+ 			     uint64_t *iova)
+ {
++	if (!vm)
++		return get_and_pin_phys(obj, iova);
++
+ 	return msm_gem_get_and_pin_iova_range(obj, vm, iova, 0, U64_MAX);
+ }
+ 
+@@ -663,6 +787,14 @@
+ 	struct drm_gpuva *vma;
+ 	struct drm_exec exec;
+ 
++	if (!vm) {
++		/* Counterpart of get_and_pin_phys() */
++		msm_gem_lock(obj);
++		msm_gem_unpin_locked(obj);
++		msm_gem_unlock(obj);
++		return;
++	}
++
+ 	msm_gem_lock_vm_and_obj(&exec, obj, vm);
+ 	vma = lookup_vma(obj, vm);
+ 	if (vma) {
+--- a/drivers/gpu/drm/msm/msm_gem.h
++++ b/drivers/gpu/drm/msm/msm_gem.h
+@@ -236,6 +236,16 @@
+ 	int pin_count;
+ 
+ 	/**
++	 * @contig_cookie: dma_alloc_attrs() cookie when the backing pages are
++	 * one physically contiguous allocation instead of shmem pages (scanout
++	 * buffers of a KMS device without an IOMMU), NULL otherwise.
++	 */
++	void *contig_cookie;
++
++	/** @contig_dma: DMA address that goes with @contig_cookie */
++	dma_addr_t contig_dma;
++
++	/**
+ 	 * @vma_ref: Reference count of VMA users.
+ 	 *
+ 	 * With the vm_bo/vma holding a reference to the GEM object, we'd
+@@ -402,7 +412,12 @@
+ /* imported/exported objects are not purgeable: */
+ static inline bool is_unpurgeable(struct msm_gem_object *msm_obj)
+ {
+-	return drm_gem_is_imported(&msm_obj->base) || msm_obj->pin_count;
++	/*
++	 * Contiguous backing is not shmem: evicting it would not swap the
++	 * contents out, it would lose them.
++	 */
++	return drm_gem_is_imported(&msm_obj->base) || msm_obj->pin_count ||
++		msm_obj->contig_cookie;
+ }
+ 
+ static inline bool is_purgeable(struct msm_gem_object *msm_obj)
+--- a/drivers/gpu/drm/msm/msm_kms.c
++++ b/drivers/gpu/drm/msm/msm_kms.c
+@@ -21,6 +21,15 @@
+ #include "msm_kms.h"
+ #include "msm_mmu.h"
+ 
++/*
++ * Bring-up aid: let KMS come up on a display controller that has no IOMMU
++ * (firmware left its SMMU stream in bypass).  Scanout then only works from
++ * physically contiguous buffers below 4 GiB, see msm_gem.c.
++ */
++static bool kms_no_iommu;
++MODULE_PARM_DESC(kms_no_iommu, "Allow KMS without an IOMMU, scanning out physically contiguous buffers (0=refuse (default), 1=allow)");
++module_param(kms_no_iommu, bool, 0400);
++
+ static const struct drm_mode_config_funcs mode_config_funcs = {
+ 	.fb_create = msm_framebuffer_create,
+ 	.atomic_check = msm_atomic_check,
+@@ -194,7 +203,16 @@
+ 		iommu_dev = mdp_dev;
+ 	else if (mdss_dev && device_iommu_mapped(mdss_dev))
+ 		iommu_dev = mdss_dev;
+-	else {
++	else if (kms_no_iommu) {
++		drm_info(dev, "no IOMMU, fallback to phys contig buffers for scanout\n");
++		/*
++		 * Plane addresses are 32 bit: keep the scanout allocations
++		 * (dma_alloc_attrs() on this device) below 4 GiB.
++		 */
++		dma_set_coherent_mask(mdp_dev, DMA_BIT_MASK(32));
++		kms->phys_scanout = true;
++		return NULL;
++	} else {
+ 		drm_info(dev, "no IOMMU, bailing out\n");
+ 		return ERR_PTR(-ENODEV);
+ 	}
+--- a/drivers/gpu/drm/msm/msm_kms.h
++++ b/drivers/gpu/drm/msm/msm_kms.h
+@@ -155,6 +155,12 @@
+ 	/* mapper-id used to request GEM buffer mapped for scanout: */
+ 	struct drm_gpuvm *vm;
+ 
++	/*
++	 * No IOMMU (msm.kms_no_iommu=1): @vm is NULL and the hardware is given
++	 * physical addresses of contiguous buffers, see msm_gem.c.
++	 */
++	bool phys_scanout;
++
+ 	/* disp snapshot support */
+ 	struct kthread_worker *dump_worker;
+ 	struct kthread_work dump_work;

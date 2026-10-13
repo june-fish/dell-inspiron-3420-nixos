@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* Display stage 2: native display driver for the internal panel.
+ *
+ *   MDSS (ae00000) -> DPU (ae01000) INTF_5 -> eDP controller (ae9a000)
+ *   -> eDP PHY (aec2a00) -> AUO 13.3" 1920x1080 eDP panel, 2 lanes.
+ *
+ * WHAT THE PANEL IS (DSDT \_SB.GPU0._ROM, line 89172, returns the panel XML
+ * as a buffer; line numbers below are DSDT.dsl lines of that hex dump):
+ *   ~89190  PanelName B133HAN05.3, "AUO 1080p eDP Video Mode Panel"
+ *   ~89677  InterfaceType 18            (eDP; the DSI types are 8-12)
+ *   ~89749  EDPNumberOfLanes 2
+ *   ~89757  EDPMaxLinkRate 8100         (a cap, not the rate in use)
+ *   ~89767  EDPHPDActiveLow True        (see "HPD" at the panel node)
+ *   ~89799  EDPOverrideEDID: AUO (06 AF) product 0x582d, one detailed
+ *           timing at ~89821 "B4 37 80 A0 70 38 3E 40 3A 2A 35 00":
+ *           142.60 MHz, 1920 +58 +42 +60 = 2080, 1080 +3 +5 +54 = 1142,
+ *           60.03 Hz (plus a 48 Hz variant, vtotal 1428)
+ *   ~89855  EDPOverrideDPCDCaps "12 0A C2": DPCD 1.2, max rate 0x0a =
+ *           2.7 Gb/s (HBR), 2 lanes, enhanced framing
+ *   2 lanes at RBR carry 2.59 Gb/s, the mode needs 3.42 Gb/s, so the link
+ *   firmware runs is HBR x 2 (4.32 Gb/s). There is no third choice.
+ * PEP (DSDT lines 3673-4520, "\\_SB.GPU0" display component):
+ *   4281-4321  disp_cc_mdss_edp_{pixel,link,gtc,aux,link_intf}_clk on;
+ *              no DSI byte/pixel clock and no dp_* clock is ever voted
+ *   3979       LDO5_E 880000 uV, 3995 LDO3_C 1200000 uV   (PHY supplies)
+ *   4049       TLMM 0x82 = 130 output high, 16 mA          (panel 3.3 V)
+ *   4063       TLMM 0x0a = 10 function 1                   (eDP HPD)
+ *   3886       rail_mmcx 0x40                              (LOW_SVS)
+ * Live machine (GNOME system, firmware framebuffer): TLMM gpio10 "in high
+ * func1 2mA no pull", gpio130 "out high func0 16mA pull up".
+ * panel-edp.c line 1984 knows the EDID id: EDP_PANEL_ENTRY('A','U','O',
+ * 0x582d, &delay_200_500_e50, "B133UAN01.0") (name differs, delays apply).
+ * This is the same arrangement, pin for pin, as sc8180x-primus.dts.
+ *
+ * WHAT THIS NEEDS BESIDES THE TREE (details in the hand-over report):
+ *  1. A kernel patch. Since c94fc6d35685 ("drm/msm: stop supporting
+ *     no-IOMMU configuration") msm_kms_init_vm() returns -ENODEV without an
+ *     IOMMU and DPU refuses to initialise; the old "phys contig buffers"
+ *     fallback and its VRAM allocator are gone from msm_gem.c. On this
+ *     machine the apps SMMU driver cannot be used, so
+ *     display/0001-drm-msm-kms-scan-out-without-an-IOMMU.patch restores a
+ *     minimal version of it (module parameter msm.kms_no_iommu=1).
+ *  2. cma=256M on the kernel command line (scanout buffers come from CMA).
+ *  3. Nothing may still depend on the firmware framebuffer when msm loads.
+ *
+ * The recipe is the proven one: no interconnect, no BCM voter, no rpmhpd,
+ * no apps SMMU driver. Every reference to those is removed below.
+ */
+#include "sc8180xp-dell-dispcc.dts"
+
+/ {
+	/* Add a label to the stand-alone backlight of the PMIC tree so the
+	 * panel can reference it. Side effect (pwm_bl.c,
+	 * pwm_backlight_initial_power_state): a backlight that has a phandle
+	 * keeps the state it finds, i.e. on as firmware left it, and from
+	 * then on panel-edp switches it with the panel.
+	 */
+	backlight: backlight {
+	};
+
+	/* Panel 3.3 V. DSDT PEP line 4049: TLMM 130, output, high, pull 3
+	 * (up), drive 7 (16 mA); line 3812 drives it low for display-off.
+	 * Same pin as VREG_LCM_3V3 in sc8180x-primus.dts (line 187).
+	 *
+	 * regulator-always-on is deliberate for bring-up:
+	 *  - without it the regulator core switches an unclaimed boot-on
+	 *    regulator off 30 s after boot, which would cut the panel under
+	 *    the firmware framebuffer whenever msm is not loaded;
+	 *  - panel-edp would otherwise power-cycle the panel at probe.
+	 * The panel is never powered down by Linux in this tree. Drop the
+	 * property once the display is known to come back from a power cycle.
+	 */
+	vreg_lcm_3v3: regulator-edp-3p3 {
+		compatible = "regulator-fixed";
+		regulator-name = "VREG_LCM_3V3";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+
+		gpio = <&tlmm 130 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+
+		pinctrl-0 = <&lcm_3v3_en>;
+		pinctrl-names = "default";
+
+		regulator-boot-on;
+		regulator-always-on;
+	};
+};
+
+&tlmm {
+	/* DSDT PEP line 4063: TLMM 10, function 1, input, no pull. Function
+	 * 1 of gpio10 is edp_hot (pinctrl-sc8180x.c line 1378). Firmware
+	 * leaves it exactly like this (live: "in high func1 2mA no pull").
+	 */
+	edp_hpd_active: edp-hpd-active-state {
+		pins = "gpio10";
+		function = "edp_hot";
+		bias-disable;
+	};
+
+	/* DSDT PEP line 4049 and the live reading: 16 mA, pull-up. */
+	lcm_3v3_en: lcm-3v3-en-state {
+		pins = "gpio130";
+		function = "gpio";
+		drive-strength = <16>;
+		bias-pull-up;
+	};
+};
+
+&dispcc {
+	/* Stage 1 plus the two eDP PHY PLL outputs. Parents are looked up by
+	 * name; the DSI and Type-C DP parents stay absent (see stage 1).
+	 * dispcc and edp_phy reference each other, as upstream; fw_devlink
+	 * breaks that cycle.
+	 */
+	clocks = <&rpmhcc RPMH_CXO_CLK>,
+		 <&edp_phy 0>,
+		 <&edp_phy 1>;
+	clock-names = "bi_tcxo",
+		      "edp_phy_pll_link_clk",
+		      "edp_phy_pll_vco_div_clk";
+};
+
+&edp_phy {
+	/* DSDT PEP display-on, lines 3979 and 3995: LDO5_E 880000 uV and
+	 * LDO3_C 1200000 uV. Both rails already exist in this tree as
+	 * always-on RPMh regulators shared with the USB and PCIe PHYs
+	 * (sc8180xp-dell-usb.dts), without regulator-allow-set-load, so the
+	 * driver's regulator_set_load() calls (phy-qcom-edp.c:1456) and its
+	 * enable/disable change nothing on the rails. Assignment as for the
+	 * other QMP-style PHYs here: 0.88 V core = vdda-phy, 1.2 V = vdda-pll.
+	 */
+	vdda-phy-supply = <&vreg_l5e>;
+	vdda-pll-supply = <&vreg_l3c>;
+
+	/* Upstream: <&rpmhpd SC8180X_MX>. rpmhpd is disabled in this recipe. */
+	/delete-property/ power-domains;
+
+	status = "okay";
+};
+
+&mdss {
+	/* DSDT GPU0._CRS line 77844: 0x0ae00000 + 0x140000; line 77853:
+	 * Interrupt 0x73 = INTID 115 = GIC_SPI 83, as upstream.
+	 *
+	 * NO iommus. Firmware leaves the apps SMMU enabled with stream
+	 * 0x800/0x420 (upstream: iommus = <&apps_smmu 0x800 0x420>) routed to
+	 * a context bank with translation off (BOOT-RESULTS.md, "The apps
+	 * SMMU, explained"), so the display's bus addresses are physical
+	 * addresses, and the apps SMMU driver stays disabled.
+	 */
+	/delete-property/ iommus;
+
+	/* Interconnect providers are disabled in this recipe; the paths are
+	 * optional in msm_mdss.c (devm_of_icc_get() returns NULL without the
+	 * property). The firmware's bandwidth votes stay as they are (DSDT
+	 * PEP lines 4175-4188: MDP0/ROTATOR -> EBI1, 0x2faf0800 = 800 MB/s).
+	 */
+	/delete-property/ interconnects;
+	/delete-property/ interconnect-names;
+
+	/* Kept from upstream: power-domains = <&dispcc MDSS_GDSC> (PEP
+	 * "mdss_core_gdsc", line 3940), the four clocks (PEP lines
+	 * 4201-4261: gcc_disp_hf_axi_clk, gcc_disp_sf_axi_clk,
+	 * disp_cc_mdss_ahb_clk, disp_cc_mdss_mdp_clk) and the reset
+	 * DISP_CC_MDSS_CORE_BCR. msm_mdss_probe() pulses that reset
+	 * (msm_mdss.c:309): the firmware picture ends when the msm module
+	 * loads, not when the first mode is set.
+	 */
+	status = "okay";
+};
+
+&mdss_mdp {
+	/* Upstream: power-domains = <&rpmhpd SC8180X_MMCX> and an OPP table
+	 * whose entries carry required-opps into rpmhpd. With rpmhpd disabled
+	 * the DPU would never probe. Without an OPP table
+	 * dev_pm_opp_set_rate() is a plain clk_set_rate() on "core"
+	 * (devm_pm_opp_set_clkname(), dpu_kms.c:1395; the table is optional,
+	 * line 1399). MMCX stays at the firmware's vote, which already
+	 * carries this panel at this mode.
+	 */
+	/delete-property/ power-domains;
+	/delete-property/ operating-points-v2;
+	/delete-node/ opp-table;
+};
+
+&mdss_edp {
+	/* Same reasoning as the DPU: no rpmhpd, so no MMCX domain and no
+	 * OPP table (dp_ctrl.c:2782/2790, table optional).
+	 */
+	/delete-property/ power-domains;
+	/delete-property/ operating-points-v2;
+
+	pinctrl-0 = <&edp_hpd_active>;
+	pinctrl-names = "default";
+
+	status = "okay";
+
+	/delete-node/ opp-table;
+
+	/* An aux-bus child is what makes the msm DP driver treat this
+	 * controller as eDP (dp_display.c:1105) and pick PHY_SUBMODE_EDP.
+	 */
+	aux-bus {
+		panel {
+			/* Generic eDP panel: identified by the EDID read over
+			 * AUX. The id in the firmware's EDID (AUO 0x582d) is
+			 * in panel-edp.c (line 1984, delay_200_500_e50); an
+			 * unknown id would still work with conservative
+			 * delays and a warning.
+			 */
+			compatible = "edp-panel";
+			power-supply = <&vreg_lcm_3v3>;
+			backlight = <&backlight>;
+
+			/* HPD. The XML says EDPHPDActiveLow True (~89767),
+			 * but the pin reads HIGH on the running machine with
+			 * the panel lit, which is "asserted" for the
+			 * controller's (active-high) HPD input. Rather than
+			 * bet the first light on that, do not wait for HPD at
+			 * all: the panel supply is always on, so there is no
+			 * power-up to wait for, and panel-edp uses the fixed
+			 * hpd_absent delay (200 ms) instead. Experiment for
+			 * later: remove no-hpd; if the panel then still
+			 * probes, HPD works and is active high.
+			 */
+			no-hpd;
+
+			port {
+				panel_in: endpoint {
+					remote-endpoint = <&mdss_edp_out>;
+				};
+			};
+		};
+	};
+};
+
+&mdss_edp_out {
+	/* XML ~89749: EDPNumberOfLanes 2 (primus, with the 4-lane variant of
+	 * this panel family, has <0 1 2 3>).
+	 */
+	data-lanes = <0 1>;
+
+	/* Cap the link at HBR, the rate firmware runs (see header). The PHY
+	 * and the driver would otherwise take the highest rate the panel's
+	 * DPCD offers; without rpmhpd nothing would raise MMCX for a 540 or
+	 * 810 MHz link clock (upstream edp_opp_table: 270 MHz = svs, 540 MHz
+	 * = svs_l1, 810 MHz = nom).
+	 */
+	link-frequencies = /bits/ 64 <1620000000 2700000000>;
+
+	remote-endpoint = <&panel_in>;
+};

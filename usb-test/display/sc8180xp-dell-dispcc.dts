@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* Display stage 1: thermal tree plus the display clock controller, and
+ * nothing else. No MDSS, no DPU, no eDP controller, no PHY, no panel.
+ *
+ * Purpose: prove that dispcc can be taken over, and read what firmware left
+ * running (clk_summary and the dispcc regmap in debugfs) before any driver
+ * touches the display path itself.
+ *
+ * WHAT THIS TREE DOES TO THE PICTURE. dispcc-sm8250.c registers four RCGs
+ * with clk_rcg2_shared_ops (ahb, mdp, rot, vsync: lines 221, 567, 619, 634),
+ * and clk_rcg2_shared_init() (clk-rcg2.c:1514) parks every such RCG on XO at
+ * registration, unconditionally. So when this driver probes, the MDP core
+ * clock that the firmware scanout runs from drops to 19.2 MHz. Expect the
+ * firmware framebuffer picture to break (underrun: black or garbage) from
+ * that moment until a reboot. simpledrm itself keeps "working" as far as
+ * software can tell, and nothing but the picture is affected. With
+ * SM_DISPCC_8250=y that moment is early boot; built as a module
+ * (dispcc_sm8250) and blacklisted, this tree is inert until the module is
+ * loaded by hand.
+ *
+ * Everything else the probe does is harmless here (dispcc-sm8250.c:1254):
+ *  - clk_lucid_pll_configure() == clk_trion_pll_configure() returns early
+ *    for a PLL that is already running (clk-alpha-pll.c:1722), so the PLLs
+ *    firmware uses are not reprogrammed;
+ *  - it sets the MDP clock-gating bit (0x8000 bit 4) and DISP_CC_XO_CLK on;
+ *  - MDSS_GDSC is registered in the state found (on) and pd_ignore_unused
+ *    keeps it; clk_ignore_unused keeps the branch clocks.
+ */
+#include "sc8180xp-dell-thermal.dts"
+#include <dt-bindings/clock/qcom,dispcc-sm8250.h>
+/* Only for the macros in the upstream interconnects property of mdss,
+ * which stage 2 deletes.
+ */
+#include <dt-bindings/interconnect/qcom,icc.h>
+#include "display-soc.dtsi"
+
+&dispcc {
+	/* DSDT GPU0._CRS line 77844: Memory32Fixed 0x0ae00000 + 0x140000
+	 * covers MDSS, the eDP controller (ae9a000), the eDP PHY (aec2000)
+	 * and this block (af00000 + 0x20000 in sc8180x.dtsi).
+	 *
+	 * Upstream lists eleven parent clocks, six of them from PHYs this
+	 * tree does not have (two DSI PHYs, two Type-C combo PHYs). The
+	 * driver looks every parent up by name (.fw_name, dispcc-sm8250.c
+	 * lines 61-198), so a short list is fine: RCGs whose parent is
+	 * missing are orphans. Stage 2 adds the two eDP PHY clocks.
+	 */
+	clocks = <&rpmhcc RPMH_CXO_CLK>;
+	clock-names = "bi_tcxo";
+
+	/* Upstream: power-domains = <&rpmhpd SC8180X_MMCX>, required-opps =
+	 * low_svs. rpmhpd is disabled in this recipe (default.nix), and a
+	 * consumer of a disabled provider never probes. MMCX therefore stays
+	 * exactly where firmware voted it (DSDT PEP line 3886: rail_mmcx 0x40
+	 * = 64 = RPMH_REGULATOR_LEVEL_LOW_SVS as the Windows base vote).
+	 * Same treatment as GCC's power-domains in default.nix.
+	 */
+	/delete-property/ power-domains;
+	/delete-property/ required-opps;
+
+	status = "okay";
+};
