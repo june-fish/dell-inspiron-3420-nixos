@@ -240,17 +240,21 @@
 	};
 };
 
-&apps_rsc {
-	regulators-2 {
-		/* PMC8180 "E" LDO14, the codec rail. Not always-on: the codec
-		 * driver holds it. Voltage from the PEP vote (0x1B7740 uV).
-		 */
-		vreg_l14e: ldo14 {
-			regulator-name = "audio-l14e";
-			regulator-min-microvolt = <1800000>;
-			regulator-max-microvolt = <1800000>;
-			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
-		};
+/* The codec rail is PMC8180 "E" LDO14 (1.8 V, PEP vote 0x1B7740 uV), but it
+ * is NOT described as an RPMh regulator here. Bisection (2026-10-13): merely
+ * adding the ldo14 node under regulators-2, always-on or not, takes the USB
+ * Ethernet adapter off the bus when the ADSP starts (the system stays up but
+ * unreachable). Why is not understood. Firmware leaves the rail on, so the
+ * codec gets a fixed placeholder and Linux never touches the real rail.
+ */
+/ {
+	vreg_l14e: regulator-audio-l14e {
+		compatible = "regulator-fixed";
+		regulator-name = "audio-l14e-fw";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		regulator-always-on;
+		regulator-boot-on;
 	};
 };
 
