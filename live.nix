@@ -165,6 +165,9 @@ in {
   # With a watchdog device present (test trees), systemd keeps it fed and a
   # hung system resets after a minute. No effect without one.
   systemd.settings.Manager.RuntimeWatchdogSec = "20s";  # the hardware maximum is 32 s
+  # A hung shutdown must reset too (the default of 10 min is beyond what the
+  # hardware can do, and then nothing guards the shutdown).
+  systemd.settings.Manager.RebootWatchdogSec = "30s";
 
   # Test entries only: if the machine cannot reach its gateway three minutes
   # after boot (and still cannot a minute later), nobody can reach it either,
