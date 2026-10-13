@@ -32,6 +32,25 @@
 };
 
 &adreno_smmu {
+	/* This machine's IORT (node for 0x02ca0000) lists the global interrupt
+	 * as GSIV 705 and the eight context interrupts as GSIV 712-719, i.e.
+	 * SPI 673 and 680-687: one lower than sc8180x.dtsi (674, 681-688).
+	 * With the upstream numbers a GPU page fault raises an interrupt nobody
+	 * listens to, the SMMU stays stalled (RBBM_STATUS3 SMMU_STALLED_ON_FAULT
+	 * in the crash dump, zero counts in /proc/interrupts) and the GPU hangs
+	 * for good: that was the GNOME lockup. IORT flag bit 0: 1 = level. (The global one must not be declared
+	 * edge-triggered: request_irq then fails with -EINVAL and the SMMU does
+	 * not probe.)
+	 */
+	interrupts = <GIC_SPI 673 IRQ_TYPE_LEVEL_HIGH>,
+		     <GIC_SPI 680 IRQ_TYPE_LEVEL_HIGH>,
+		     <GIC_SPI 681 IRQ_TYPE_LEVEL_HIGH>,
+		     <GIC_SPI 682 IRQ_TYPE_LEVEL_HIGH>,
+		     <GIC_SPI 683 IRQ_TYPE_LEVEL_HIGH>,
+		     <GIC_SPI 684 IRQ_TYPE_LEVEL_HIGH>,
+		     <GIC_SPI 685 IRQ_TYPE_LEVEL_HIGH>,
+		     <GIC_SPI 686 IRQ_TYPE_LEVEL_HIGH>,
+		     <GIC_SPI 687 IRQ_TYPE_LEVEL_HIGH>;
 	status = "okay";
 };
 
