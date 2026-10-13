@@ -77,10 +77,11 @@ for label in ('gcc', 'config_noc', 'system_noc', 'aggre1_noc', 'aggre2_noc',
               'pcie0', 'pcie0_phy',
               'gpucc', 'adreno_smmu', 'gmu', 'gpu', 'tcsr_mutex',
               'cpufreq_hw', 'qupv3_id_2',
-              'apss_shared', 'aoss_qmp', 'remoteproc_adsp', 'spmi_bus'):
+              'apss_shared', 'aoss_qmp', 'remoteproc_adsp', 'spmi_bus',
+              'tsens0', 'tsens1'):
     text = node(label)
     if label in ('tlmm', 'gpucc', 'adreno_smmu', 'gmu', 'tcsr_mutex', 'cpufreq_hw',
-                 'apss_shared', 'aoss_qmp', 'spmi_bus'):
+                 'apss_shared', 'aoss_qmp', 'spmi_bus', 'tsens0', 'tsens1'):
         # Enabled upstream by default. Keep them off unless a board file opts
         # in: TLMM needs this board's reserved GPIO ranges, and the GPU blocks
         # touch clocks, power domains and a second SMMU.

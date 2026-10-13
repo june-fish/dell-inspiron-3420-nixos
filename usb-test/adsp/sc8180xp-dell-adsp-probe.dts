@@ -37,7 +37,7 @@
  *   rpmh-stats    sc8180x.dtsi:3595 (sram@c3f0000, no label upstream, so it
  *                 is written out here). AOSS message RAM, always powered.
  */
-#include "pmic/sc8180xp-dell-pmic.dts"	/* bt tree + PMICs (backlight, RTC) */
+#include "sc8180xp-dell-thermal.dts"	/* bt tree + PMICs + thermal */
 
 / {
 	soc {
