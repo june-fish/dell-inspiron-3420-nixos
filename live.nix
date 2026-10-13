@@ -22,7 +22,7 @@ let
   # log is still mirrored to the stick by dell-rawlog. Set to "" to get the
   # boot text back for filming.
   darkParams = "";
-  testDtb = "sc8180xp-dell-adsp.dtb";
+  testDtb = "sc8180xp-dell-wdt.dtb";
   liveEntry = id: title: dtb: extra: ''
     menuentry '${title}' --id ${id} {
       echo 'Dell live NixOS: ${id}, device tree ${dtb}, kernel ${kernelId}'
@@ -47,7 +47,7 @@ let
     fi
     save_env rotate
 
-    ${liveEntry "test" "Dell live NixOS, device tree under test" testDtb ""}
+    ${liveEntry "test" "Dell live NixOS, device tree under test" testDtb " qcom_wdt.early_enable=1 watchdog.open_timeout=300"}
     ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB, NVMe, Wi-Fi, keyboard, touchpad, GPU)" dtbName ""}
     ${liveEntry "test-verbose" "Dell live NixOS, test device tree, verbose" testDtb " keep_bootcon ignore_loglevel"}
   '');
@@ -155,6 +155,10 @@ in {
   # RAM-only firmware directory, then load the msm driver, which is kept from
   # auto-loading by modprobe.blacklist=msm,qcom_q6v5_pas so that it cannot ask for the file
   # too early. Does nothing unless the device tree enables the GPU.
+  # With a watchdog device present (test trees), systemd keeps it fed and a
+  # hung system resets after a minute. No effect without one.
+  systemd.settings.Manager.RuntimeWatchdogSec = "60s";
+
   systemd.services.dell-gpu-firmware = {
     description = "Fetch the GPU zap shader from the Windows partition and load msm";
     wantedBy = [ "multi-user.target" ];

@@ -124,6 +124,9 @@
                 # address space: translation faults and a black screen as soon
                 # as the Adreno renders to the display.
                 DMABUF_DEBUG = mkForce no;
+                # Built in so that it can guard the boot itself (see
+                # qcom_wdt.early_enable in the local kernel tree).
+                QCOM_WDT = mkForce yes;
                 SYSFB_SIMPLEFB = yes;
                 FB = yes;
                 FB_EFI = yes;
