@@ -117,6 +117,13 @@
                 # driver yet. simpledrm provides one on top of the firmware
                 # framebuffer (replacing efifb, which is fbdev only).
                 DRM_SIMPLEDRM = yes;
+                # DMABUF_DEBUG (default y with DEBUG_KERNEL) hands importers an
+                # sg_table with the pages stripped out. msm's importer maps
+                # imported buffers from those pages, so with it on every
+                # buffer shared from simpledrm ends up unmapped in the GPU's
+                # address space: translation faults and a black screen as soon
+                # as the Adreno renders to the display.
+                DMABUF_DEBUG = mkForce no;
                 SYSFB_SIMPLEFB = yes;
                 FB = yes;
                 FB_EFI = yes;
