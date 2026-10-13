@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* Diagnostic tree: the Bluetooth UART as a plain tty.
+ *
+ * No hci driver and no power sequencer, so /dev/ttyHS1 can be driven by
+ * hand: raise BT_EN (TLMM 170) through gpiolib and send a raw HCI reset to
+ * see whether the QCA6390's Bluetooth core answers at all.
+ */
+#include "sc8180xp-dell-thermal.dts"
+
+/ {
+	/delete-node/ qca6390-pmu;
+};
+
+&uart13 {
+	status = "okay";
+
+	/delete-node/ bluetooth;
+};
