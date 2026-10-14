@@ -6,8 +6,9 @@
 # ext4 filesystem written 4 GiB into the device (the FAT filesystem ends at
 # ~0.6 GiB, the raw log area sits at 2.0-2.2 GiB) and reached through a loop
 # device with an offset.
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, crossPkgs, kernelSource, ... }:
 let
+  usbDtbs = import ./usb-test { pkgs = crossPkgs; inherit kernelSource; };
   offset = 4 * 1024 * 1024 * 1024;        # bytes
   size = 60 * 1024 * 1024 * 1024;
 in {
@@ -51,7 +52,14 @@ in {
       echo b > /proc/sysrq-trigger
     '';
   };
-  boot.kernelParams = [ "sysrq_always_enabled=1" "dell.dt=stick" ];
+  boot.kernelParams = [ "sysrq_always_enabled=1" "dell.dt=stick" "cma=256M" "msm.kms_no_iommu=1" ];
+
+  # Native display: msm drives the panel (kms_no_iommu, CMA scanout). The
+  # display tree, not the ADSP one: this system's root is on the USB stick,
+  # and the stick drops off USB when the ADSP starts.
+  system.systemBuilderCommands = lib.mkForce ''
+    ln -s ${usbDtbs}/sc8180xp-dell-display.dtb $out/dell-dtb
+  '';
 
   # Same idea after the hand-over: no default route after six minutes means
   # nobody can reach the machine, so go back to the live system.
