@@ -582,6 +582,39 @@ pkgs.runCommand "dell-usb-test-dtb" {
   ! fdtget $c /backlight phandle 2>/dev/null
   test "$(fdtget -t s $c /soc/geniqup@cc0000/serial@c8c000 status)" = okay
   ! fdtget -l $c /soc/geniqup@cc0000/serial@c8c000 | grep -q bluetooth
+  # Test: Bluetooth with its ACPI LDO rails voted (L7A, L9A, L11C).
+  # (Same strip list as bt; see usb-test/pmic/sc8180xp-dell-pmic.dts.)
+  ${pkgs.buildPackages.gcc}/bin/${pkgs.stdenv.cc.targetPrefix}gcc -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
+    -I . -I ${./.} -I "$soc" -I ${kernelSource}/include \
+    ${./sc8180xp-dell-btrails.dts} > btrails.dts
+  c=$out/sc8180xp-dell-btrails.dtb
+  dtc -I dts -O dtb -o $c btrails.dts
+  for node in /interconnect-mc-virt /interconnect-camnoc-virt /interconnect-qup-virt \
+              /soc/interconnect@1500000 /soc/interconnect@1620000 /soc/interconnect@16e0000 \
+              /soc/interconnect@1700000 /soc/interconnect@1720000 /soc/interconnect@1740000 \
+              /soc/interconnect@9680000 /soc/rsc@18200000/bcm-voter \
+              /soc/rsc@18200000/power-controller /soc/iommu@15000000; do
+    fdtput -t s $c "$node" status disabled
+  done
+  fdtput -d $c /soc/clock-controller@100000 power-domains
+  for u in a4f8800 a6f8800 a8f8800; do
+    fdtput -d $c /soc/usb@$u interconnects
+    fdtput -d $c /soc/usb@$u interconnect-names
+  done
+  fdtput -d $c /soc/usb@a4f8800/usb@a400000 iommus
+  fdtput -d $c /soc/usb@a6f8800/usb@a600000 iommus
+  fdtput -d $c /soc/usb@a8f8800/usb@a800000 iommus
+  fdtput -d $c /soc/pcie@1c18000 interconnects
+  fdtput -d $c /soc/pcie@1c18000 interconnect-names
+  fdtput -d $c /soc/pcie@1c18000 iommu-map
+  test "$(fdtget -t s $c /soc/spmi@c440000 status)" = okay
+  ! fdtget $c /backlight phandle 2>/dev/null
+  test "$(fdtget -t s $c /soc/geniqup@cc0000/serial@c8c000 status)" = okay
+  fdtget -l $c /soc/geniqup@cc0000/serial@c8c000 | grep -q bluetooth
+  test "$(fdtget -t s $c /soc/rsc@18200000/regulators-0/ldo7 regulator-name)" = bt-l7a
+  test "$(fdtget -t s $c /soc/rsc@18200000/regulators-1/ldo11 regulator-name)" = bt-l11c
+  test "$(fdtget -t s $c /soc/geniqup@cc0000/serial@c8c000/bluetooth compatible)" = qcom,wcn3998-bt
+  ! fdtget $c /qca6390-pmu compatible 2>/dev/null
   # Thermal tree plus the APSS watchdog.
   # (Same strip list as bt; see usb-test/pmic/sc8180xp-dell-pmic.dts.)
   ${pkgs.buildPackages.gcc}/bin/${pkgs.stdenv.cc.targetPrefix}gcc -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp \

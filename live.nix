@@ -104,7 +104,7 @@ in {
       shopt -u nullglob
       mkdir -p $out/lib/firmware
       cd $src
-      for f in ath11k/QCA6390 qca/htbtfw20.tlv* qca/htnv20.bin* rtl_nic/rtl8156* qcom/a630_sqe.fw* qcom/a640_gmu.bin*; do
+      for f in ath11k/QCA6390 qca/htbtfw20.tlv* qca/htnv20.bin* qca/crbtfw* qca/crnv* rtl_nic/rtl8156* qcom/a630_sqe.fw* qcom/a640_gmu.bin*; do
         [ -e "$f" ] || { echo "missing firmware: $f" >&2; exit 1; }
         cp -rL --parents "$f" $out/lib/firmware/
         chmod -R u+w $out/lib/firmware
