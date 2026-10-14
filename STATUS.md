@@ -8,7 +8,7 @@ Updated 2026-10-13. Details and evidence for every line are in
 | Boot | Works | GRUB + device tree from USB; `acpi=off` |
 | CPUs, frequency scaling | Works | 8 cores, 0.3-1.77 / 0.83-3.15 GHz |
 | Temperatures, throttling | Works | tsens; passive trip 90 C; no power-off trip yet |
-| Display | Works (firmware framebuffer) | simpledrm, 1920x1080; native eDP driver researched (`usb-test/display/`), untested |
+| Display | Works natively (live `display` entry) | msm DPU + eDP on `sc8180xp-dell-display.dtb`, `msm.kms_no_iommu=1 cma=256M`, VBIF memtype fix in the kernel; fbcon and GPU (kmscube) on the panel. Other entries and the GNOME stick system still use simpledrm on the firmware framebuffer |
 | Backlight | Works | `/sys/class/backlight/backlight` |
 | GPU (Adreno 680) | Works | GNOME renders on it; zap shader fetched from Windows at boot |
 | Internal keyboard, touchpad | Works | I2C HID |
