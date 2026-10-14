@@ -135,6 +135,22 @@ in {
     extraUpFlags = [ "--ssh" "--hostname=dell3420" ];
   };
   networking.firewall.trustedInterfaces = [ "tailscale0" ];
+  # Tailscale SSH serves its own host keys (/var/lib/tailscale/ssh) but the
+  # tailnet advertises the system ones (/etc/ssh), so `tailscale ssh` rejects
+  # the server as "host key changed". Root is a tmpfs, so both are new every
+  # boot: hand tailscaled the system keys before it starts.
+  systemd.services.tailscaled = {
+    after = [ "sshd-keygen.service" ];
+    wants = [ "sshd-keygen.service" ];
+    preStart = lib.mkBefore ''
+      install -d -m 700 /var/lib/tailscale/ssh
+      for t in ed25519 ecdsa rsa; do
+        if [ -f /etc/ssh/ssh_host_''${t}_key ]; then
+          install -m 600 /etc/ssh/ssh_host_''${t}_key /var/lib/tailscale/ssh/ssh_host_''${t}_key
+        fi
+      done
+    '';
+  };
   systemd.services.dell-tailscale-key = {
     description = "Decrypt the Tailscale auth key with the age key on the boot stick";
     wantedBy = [ "multi-user.target" ];
