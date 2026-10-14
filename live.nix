@@ -34,7 +34,15 @@ let
       echo 'Dell live NixOS: ${id}, device tree ${dtb}, kernel ${kernelId}'
       echo 'Loading kernel and a large initrd; this can take a minute or two...'
       linux /boot/Image ${init} ${params} pcie_aspm=off msm.separate_gpu_kms=1 modprobe.blacklist=msm,qcom_q6v5_pas${blacklist} dell.dt=${id}${extra}${darkParams}
-      devicetree /boot/dtb/${dtb}
+      # Never boot the kernel without its device tree: with acpi=off that is a
+      # silent hang that nothing can recover (it happened when a test tree
+      # was missing from the stick). Fall through to a reboot instead; the
+      # alternating default then picks the other entry.
+      if ! devicetree /boot/dtb/${dtb}; then
+        echo 'device tree /boot/dtb/${dtb} missing, rebooting'
+        sleep 3
+        reboot
+      fi
       initrd /boot/initrd
     }
   '';
