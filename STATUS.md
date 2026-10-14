@@ -20,7 +20,7 @@ Updated 2026-10-13. Details and evidence for every line are in
 | Battery, charging status | Works in the ADSP tree | Linux boots the ADSP itself |
 | USB-C port control (UCSI) | Ports register | but starting the ADSP powers off the USB-C port in use; needs a replug test by hand |
 | Lid switch | Works | TLMM 121, low when closed (logind ignores it on purpose for now) |
-| Power key | Described, disabled | changes reboot behaviour; test with someone present |
+| Power key | Works | KEY_POWER on press/release; reboots still come back with its driver loaded |
 | Bluetooth | Not working | chip's BT core never answers; enable line alone is not enough |
 | Audio | Headphones work; mics found | WCD9340 codec over SLIMbus; tone heard in earbuds. The two microphones (DMIC0/1) record noise, not yet checked with real sound. Speakers: amplifiers not found |
 | Camera | Not started | |

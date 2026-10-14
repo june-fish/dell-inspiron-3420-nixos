@@ -154,12 +154,11 @@
 
 /* DSDT BTNS line 100657: PM01 pin 0, both edges, wake capable. */
 &pmc8180_pwrkey {
-	/* Works on paper, but left off while nobody is at the machine: the
-	 * driver also installs a reboot notifier that rewrites the PMIC's
-	 * PS_HOLD reset type, and every test here depends on "reboot" coming
-	 * back to the stick. Enable and test with someone present.
+	/* Tested 2026-10-14 with the owner: a short press gives KEY_POWER
+	 * down/up on "pm8941_pwrkey", and a normal reboot with the driver
+	 * loaded (its notifier rewrites the PMIC reset type) comes back fine.
 	 */
-	status = "disabled";
+	status = "okay";
 };
 
 &pmc8180_0 {
