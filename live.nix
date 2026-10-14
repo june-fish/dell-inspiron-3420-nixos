@@ -123,6 +123,51 @@ in {
   users.users.nixos.openssh.authorizedKeys.keyFiles = [ ./ssh-authorized-keys ];
   environment.systemPackages = with pkgs; [ usbutils pciutils dtc ethtool iw evtest libgpiod i2c-tools ];
 
+  # Tailscale with Tailscale SSH, so the machine is reachable from any
+  # network (see TAILSCALE.md). The auth key is sops-encrypted in
+  # secrets/tailscale.yaml; the age key that decrypts it is only on the boot
+  # stick (/dell-secrets/age.key), never in the repo or the Nix store. Root
+  # is a tmpfs, so every boot joins again: use a reusable, ephemeral,
+  # pre-approved, tagged key.
+  services.tailscale = {
+    enable = true;
+    authKeyFile = "/run/dell-tailscale/authkey";
+    extraUpFlags = [ "--ssh" "--hostname=dell3420" ];
+  };
+  networking.firewall.trustedInterfaces = [ "tailscale0" ];
+  systemd.services.dell-tailscale-key = {
+    description = "Decrypt the Tailscale auth key with the age key on the boot stick";
+    wantedBy = [ "multi-user.target" ];
+    # The stick drops off USB once the ADSP starts (dell-gpu-firmware).
+    before = [ "tailscaled-autoconnect.service" "dell-gpu-firmware.service" ];
+    path = [ pkgs.util-linux pkgs.coreutils pkgs.sops ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    script = if !builtins.pathExists ./secrets/tailscale.yaml then ''
+      echo "no secrets/tailscale.yaml in this image; Tailscale will not log in"
+    '' else ''
+      dev=/dev/disk/by-label/DELLLIVE
+      for i in $(seq 1 30); do [ -b "$dev" ] && break; sleep 1; done
+      if [ ! -b "$dev" ]; then echo "boot stick not found"; exit 0; fi
+      m=$(mktemp -d)
+      mount -o ro -t vfat "$dev" "$m" || { echo "cannot mount the boot stick"; exit 0; }
+      if [ -f "$m/dell-secrets/age.key" ]; then
+        install -d -m 700 /run/dell-tailscale
+        if SOPS_AGE_KEY_FILE="$m/dell-secrets/age.key" sops -d --extract '["tailscale_authkey"]' \
+             ${./secrets/tailscale.yaml} > /run/dell-tailscale/authkey.new; then
+          chmod 600 /run/dell-tailscale/authkey.new
+          mv /run/dell-tailscale/authkey.new /run/dell-tailscale/authkey
+          echo "Tailscale auth key ready"
+        else
+          rm -f /run/dell-tailscale/authkey.new
+          echo "could not decrypt the Tailscale auth key"
+        fi
+      else
+        echo "no /dell-secrets/age.key on the boot stick"
+      fi
+      umount "$m"; rmdir "$m"
+    '';
+  };
+
   # A test device tree reset the machine about half a minute into boot and,
   # running from RAM, left no trace. Mirror the kernel log to the boot stick
   # every two seconds. It is written raw, 2 GiB into the device and far past
