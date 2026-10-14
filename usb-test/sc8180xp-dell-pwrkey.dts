@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* Thermal (default) tree with the PMIC power key enabled, for testing with
+ * someone at the machine (the pon driver also changes the PMIC's reset type
+ * on reboot, see pmic/sc8180xp-dell-pmic.dts).
+ */
+#include "sc8180xp-dell-thermal.dts"
+
+&pmc8180_pwrkey {
+	status = "okay";
+};
