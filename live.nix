@@ -23,9 +23,10 @@ let
   # boot text back for filming.
   darkParams = "";
   testDtb = "sc8180xp-dell-adsp.dtb";
-  # Native display test: nothing display-related loads by itself in this
-  # entry (dispcc_sm8250 and msm blacklisted, dell-gpu-firmware masked); the
-  # clock controller and msm are loaded by hand over SSH. Never the default.
+  # Native display: dispcc_sm8250 loads by itself and dell-gpu-firmware loads
+  # msm (GPU + KMS, separate cards) with kms_no_iommu, so msm takes the panel
+  # over from the firmware's framebuffer. Needs the VBIF memtype fix in the
+  # kernel; without it the panel goes black (SSH is unaffected).
   displayDtb = "sc8180xp-dell-display.dtb";
   liveEntry = liveEntryBl "";
   # blacklist: extra modules (",name,...") to keep from loading by themselves.
@@ -64,7 +65,7 @@ let
     ${liveEntry "test" "Dell live NixOS, device tree under test" testDtb " qcom_wdt.early_enable=1 watchdog.open_timeout=300 panic=10"}
     ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB, NVMe, Wi-Fi, keyboard, touchpad, GPU)" dtbName ""}
     ${liveEntry "test-verbose" "Dell live NixOS, test device tree, verbose" testDtb " keep_bootcon ignore_loglevel"}
-    ${liveEntryBl ",dispcc_sm8250" "display" "Dell live NixOS, native display test" displayDtb " cma=256M msm.kms_no_iommu=1 systemd.mask=dell-gpu-firmware.service qcom_wdt.early_enable=1 watchdog.open_timeout=300 panic=10"}
+    ${liveEntry "display" "Dell live NixOS, native display" displayDtb " cma=256M msm.kms_no_iommu=1 qcom_wdt.early_enable=1 watchdog.open_timeout=300 panic=10"}
   '');
 in {
   imports = [ "${modulesPath}/installer/netboot/netboot-minimal.nix" ];
