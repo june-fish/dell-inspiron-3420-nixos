@@ -306,7 +306,10 @@ in {
     grub-script-check efi/EFI/BOOT/grub.cfg
     touch efi/EFI/dell-live
     cp ${kernel}/Image efi/boot/Image
-    cp ${usbDtbs}/${dtbName} ${usbDtbs}/${testDtb} ${usbDtbs}/${displayDtb} efi/boot/dtb/
+    # Every built tree goes on the stick (a few MB): the test entry gets
+    # re-pointed at different trees by hand, and a tree that is not there
+    # means a kernel booted without one.
+    cp ${usbDtbs}/*.dtb efi/boot/dtb/
     grub-editenv efi/EFI/BOOT/grubenv create
     grub-editenv efi/EFI/BOOT/grubenv set rotate=0
     cp ${config.system.build.netbootRamdisk}/initrd efi/boot/initrd
