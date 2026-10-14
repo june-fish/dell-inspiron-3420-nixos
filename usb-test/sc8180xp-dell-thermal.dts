@@ -4,9 +4,11 @@
  * Until now nothing limited the CPUs (cpufreq goes to 3.15 GHz) and no
  * temperature was visible. tsens0/tsens1 are the upstream nodes; sensor
  * numbers per zone follow sc8180x.dtsi. Zones only have a passive trip at
- * 90 C that throttles the cluster through cpufreq. There is deliberately no
- * critical trip yet: a bogus reading would power the machine off with nobody
- * there to turn it back on.
+ * 90 C that throttles the cluster through cpufreq, and a critical trip at
+ * 110 C (orderly power-off). The critical trips were added only after the
+ * sensors were seen to track load sensibly: 38 C idle, 56 C after two
+ * minutes with all eight cores busy at full frequency, cooling at once
+ * afterwards.
  */
 #include "pmic/sc8180xp-dell-pmic.dts"
 #include <dt-bindings/thermal/thermal.h>
@@ -23,6 +25,12 @@
 					temperature = <90000>;
 					hysteresis = <2000>;
 					type = "passive";
+				};
+
+				cpu0_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
 				};
 			};
 
@@ -44,6 +52,12 @@
 					hysteresis = <2000>;
 					type = "passive";
 				};
+
+				cpu1_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
+				};
 			};
 
 			cooling-maps {
@@ -63,6 +77,12 @@
 					temperature = <90000>;
 					hysteresis = <2000>;
 					type = "passive";
+				};
+
+				cpu2_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
 				};
 			};
 
@@ -84,6 +104,12 @@
 					hysteresis = <2000>;
 					type = "passive";
 				};
+
+				cpu3_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
+				};
 			};
 
 			cooling-maps {
@@ -103,6 +129,12 @@
 					temperature = <90000>;
 					hysteresis = <2000>;
 					type = "passive";
+				};
+
+				cpu4_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
 				};
 			};
 
@@ -124,6 +156,12 @@
 					hysteresis = <2000>;
 					type = "passive";
 				};
+
+				cpu5_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
+				};
 			};
 
 			cooling-maps {
@@ -143,6 +181,12 @@
 					temperature = <90000>;
 					hysteresis = <2000>;
 					type = "passive";
+				};
+
+				cpu6_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
 				};
 			};
 
@@ -164,6 +208,12 @@
 					hysteresis = <2000>;
 					type = "passive";
 				};
+
+				cpu7_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
+				};
 			};
 
 			cooling-maps {
@@ -183,6 +233,12 @@
 					temperature = <90000>;
 					hysteresis = <2000>;
 					type = "passive";
+				};
+
+				cpu4_top_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
 				};
 			};
 
@@ -204,6 +260,12 @@
 					hysteresis = <2000>;
 					type = "passive";
 				};
+
+				cpu5_top_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
+				};
 			};
 
 			cooling-maps {
@@ -223,6 +285,12 @@
 					temperature = <90000>;
 					hysteresis = <2000>;
 					type = "passive";
+				};
+
+				cpu6_top_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
 				};
 			};
 
@@ -244,6 +312,12 @@
 					hysteresis = <2000>;
 					type = "passive";
 				};
+
+				cpu7_top_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
+				};
 			};
 
 			cooling-maps {
@@ -264,6 +338,12 @@
 					hysteresis = <2000>;
 					type = "passive";
 				};
+
+				aoss0_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
+				};
 			};
 		};
 		cluster0-thermal {
@@ -276,6 +356,12 @@
 					temperature = <90000>;
 					hysteresis = <2000>;
 					type = "passive";
+				};
+
+				cluster0_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
 				};
 			};
 		};
@@ -290,6 +376,12 @@
 					hysteresis = <2000>;
 					type = "passive";
 				};
+
+				cluster1_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
+				};
 			};
 		};
 		gpu-top-thermal {
@@ -303,6 +395,12 @@
 					hysteresis = <2000>;
 					type = "passive";
 				};
+
+				gpu_top_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
+				};
 			};
 		};
 		aoss1-thermal {
@@ -315,6 +413,12 @@
 					temperature = <90000>;
 					hysteresis = <2000>;
 					type = "passive";
+				};
+
+				aoss1_crit: trip-point1 {
+					temperature = <110000>;
+					hysteresis = <1000>;
+					type = "critical";
 				};
 			};
 		};
