@@ -26,7 +26,15 @@
  *  - MDSS_GDSC is registered in the state found (on) and pd_ignore_unused
  *    keeps it; clk_ignore_unused keeps the branch clocks.
  */
+/* The tree this stacks on: thermal by default, or DELL_DISPLAY_BASE (a
+ * quoted path) to put the display on top of a larger tree, e.g. the ADSP one
+ * (sc8180xp-dell-adsp-display.dts).
+ */
+#ifdef DELL_DISPLAY_BASE
+#include DELL_DISPLAY_BASE
+#else
 #include "sc8180xp-dell-thermal.dts"
+#endif
 #include <dt-bindings/clock/qcom,dispcc-sm8250.h>
 /* Only for the macros in the upstream interconnects property of mdss,
  * which stage 2 deletes.

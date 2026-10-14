@@ -773,7 +773,9 @@ pkgs.runCommand "dell-usb-test-dtb" {
   python3 ${./display/generate-display-soc.py} "$soc/sc8180x.dtsi" > display-soc.dtsi
   cp display-soc.dtsi $out/
   d=/soc/display-subsystem@ae00000
-  for t in dispcc display; do
+  # adsp-display is the display on top of the ADSP tree; like the ADSP tree it
+  # keeps rpmhpd (the ADSP's "cx" power domain) enabled.
+  for t in dispcc display adsp-display; do
     ${pkgs.buildPackages.gcc}/bin/${pkgs.stdenv.cc.targetPrefix}gcc -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
       -I . -I ${./.} -I "$soc" -I ${kernelSource}/include \
       ${./display}/sc8180xp-dell-$t.dts > $t.dts
@@ -783,9 +785,10 @@ pkgs.runCommand "dell-usb-test-dtb" {
                 /soc/interconnect@1500000 /soc/interconnect@1620000 /soc/interconnect@16e0000 \
                 /soc/interconnect@1700000 /soc/interconnect@1720000 /soc/interconnect@1740000 \
                 /soc/interconnect@9680000 /soc/rsc@18200000/bcm-voter \
-                /soc/rsc@18200000/power-controller /soc/iommu@15000000; do
+                /soc/iommu@15000000; do
       fdtput -t s $c "$node" status disabled
     done
+    [ $t = adsp-display ] || fdtput -t s $c /soc/rsc@18200000/power-controller status disabled
     fdtput -d $c /soc/clock-controller@100000 power-domains
     for u in a4f8800 a6f8800 a8f8800; do
       fdtput -d $c /soc/usb@$u interconnects
@@ -829,6 +832,15 @@ pkgs.runCommand "dell-usb-test-dtb" {
   test "$(fdtget -t u $c $d/displayport-controller@ae9a000/ports/port@1/endpoint data-lanes)" = "0 1"
   test "$(fdtget -t s $c /regulator-edp-3p3 regulator-name)" = VREG_LCM_3V3
   fdtget $c /backlight phandle >/dev/null
+  # Display on the ADSP tree: the display as in stage 2, the ADSP as in the
+  # ADSP tree.
+  c=$out/sc8180xp-dell-adsp-display.dtb
+  test "$(fdtget -t s $c $d status)" = okay
+  test "$(fdtget -t s $c $d/displayport-controller@ae9a000/aux-bus/panel compatible)" = edp-panel
+  test "$(fdtget -t s $c /soc/remoteproc@17300000 status)" = okay
+  ! fdtget -t s $c /soc/rsc@18200000/power-controller status 2>/dev/null
+  test "$(fdtget -t s $c /soc/smmu-passthrough@15000000 compatible)" = linux,qcom-fw-smmu-passthrough
+  test "$(fdtget -t s $out/sc8180xp-dell-display.dtb /soc/rsc@18200000/power-controller status)" = disabled
   # Existing trees contain no display node at all.
   ! fdtget $out/sc8180xp-dell-thermal.dtb /soc/clock-controller@af00000 status 2>/dev/null
 ''

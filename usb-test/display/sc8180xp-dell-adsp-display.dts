@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* Native display (MDSS/DPU + eDP + panel, sc8180xp-dell-display.dts) on top
+ * of the ADSP tree instead of the thermal tree, so one boot has the panel
+ * driven by msm and the ADSP services (battery, charger, Type-C status).
+ *
+ * Built like the ADSP tree: rpmhpd stays enabled for the ADSP's "cx" power
+ * domain; the display nodes have no rpmhpd power domains (the display board
+ * file deletes them), so nothing in the display path waits for it.
+ * Needs msm.kms_no_iommu=1 and cma=256M on the kernel command line.
+ */
+#define DELL_DISPLAY_BASE "adsp/sc8180xp-dell-adsp.dts"
+#include "sc8180xp-dell-display.dts"

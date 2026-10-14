@@ -27,7 +27,7 @@ let
   # msm (GPU + KMS, separate cards) with kms_no_iommu, so msm takes the panel
   # over from the firmware's framebuffer. Needs the VBIF memtype fix in the
   # kernel; without it the panel goes black (SSH is unaffected).
-  displayDtb = "sc8180xp-dell-display.dtb";
+  displayDtb = "sc8180xp-dell-adsp-display.dtb";
   liveEntry = liveEntryBl "";
   # blacklist: extra modules (",name,...") to keep from loading by themselves.
   liveEntryBl = blacklist: id: title: dtb: extra: ''
