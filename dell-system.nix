@@ -133,6 +133,10 @@ in {
   fileSystems."/" = { device = "/dev/disk/by-label/nixos"; fsType = "ext4"; };
   fileSystems."/boot" = { device = "/dev/disk/by-label/DELLBOOT"; fsType = "vfat"; options = [ "umask=0077" ]; };
   zramSwap.enable = true;
+  # The APSS watchdog (in the device tree since the thermal tree): systemd
+  # feeds it, a hung system or a hung shutdown resets. Hardware maximum 32 s.
+  systemd.settings.Manager.RuntimeWatchdogSec = "20s";
+  systemd.settings.Manager.RebootWatchdogSec = "30s";
 
   # A boot that gets this far is good: tell GRUB not to fall back next time.
   systemd.services.dell-boot-ok = {
