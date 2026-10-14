@@ -22,7 +22,7 @@ Updated 2026-10-13. Details and evidence for every line are in
 | Lid switch | Unclear | ACPI confirms TLMM 121; one test saw no change, but the poll probably started after the lid was already reopened. Retest |
 | Power key | Described, disabled | changes reboot behaviour; test with someone present |
 | Bluetooth | Not working | chip's BT core never answers; enable line alone is not enough |
-| Audio | Headphones work | WCD9340 codec over SLIMbus; tone heard in earbuds. Speakers (amplifiers not found) and microphones (record zeros) do not work yet |
+| Audio | Headphones work; mics found | WCD9340 codec over SLIMbus; tone heard in earbuds. The two microphones (DMIC0/1) record noise, not yet checked with real sound. Speakers: amplifiers not found |
 | Camera | Not started | |
 | Watchdog | Works | hung test boots reset themselves; test boots without network reboot after ~4 min |
 | Suspend | Not started | all sleep states are refused on purpose |

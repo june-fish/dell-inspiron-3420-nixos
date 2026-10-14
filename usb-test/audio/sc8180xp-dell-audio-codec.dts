@@ -302,8 +302,16 @@
 	audio-routing =
 		"RX_BIAS", "MCLK",
 		"AMIC2", "MIC BIAS2",
+		/* The two built-in microphones (verified: DMIC0 and DMIC1 record
+		 * noise, DMIC2-5 record exact zeros). They also need the codec's
+		 * master clock: without the MCLK routes the capture path powers
+		 * up but every sample is zero unless a playback stream happens
+		 * to be holding MCLK on.
+		 */
 		"DMIC0", "MIC BIAS1",
+		"DMIC0", "MCLK",
 		"DMIC1", "MIC BIAS1",
+		"DMIC1", "MCLK",
 		"DMIC2", "MIC BIAS3",
 		"DMIC3", "MIC BIAS3";
 
