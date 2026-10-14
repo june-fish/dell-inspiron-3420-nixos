@@ -57,8 +57,10 @@ in {
   # Native display: msm drives the panel (kms_no_iommu, CMA scanout). The
   # display tree, not the ADSP one: this system's root is on the USB stick,
   # and the stick drops off USB when the ADSP starts.
-  system.systemBuilderCommands = lib.mkForce ''
-    ln -s ${usbDtbs}/sc8180xp-dell-display.dtb $out/dell-dtb
+  # (mkAfter: replaces only the dell-dtb link that dell-system.nix made;
+  # mkForce would drop every other builder command, kernel and initrd too.)
+  system.systemBuilderCommands = lib.mkAfter ''
+    ln -sfn ${usbDtbs}/sc8180xp-dell-display.dtb $out/dell-dtb
   '';
 
   # Same idea after the hand-over: no default route after six minutes means
