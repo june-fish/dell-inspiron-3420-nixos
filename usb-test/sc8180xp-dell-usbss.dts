@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* Thermal (default) tree plus SuperSpeed on the second USB-C controller.
+ *
+ * Until now both Type-C controllers run USB 2 only (UTMI as pipe clock, no
+ * QMP PHY). This enables the QMP USB3/DP combo PHY of usb_sec (the port the
+ * boot stick is in) in USB-only mode and its default orientation; the
+ * stick's port reported orientation "normal" through UCSI. Supplies as on
+ * the sibling Primus board and this machine's PEP (URS1: L3C 1.2 V, L5E
+ * 0.88 V). Test: the stick should enumerate at 5000M on bus 4.
+ */
+#include "sc8180xp-dell-thermal.dts"
+#include <dt-bindings/phy/phy-qcom-qmp.h>
+
+#ifndef USBSS_LANES
+#define USBSS_LANES 1 0		/* normal orientation; 2 3 = reversed */
+#endif
+
+&usb_sec_qmpphy {
+	vdda-phy-supply = <&vreg_l3c>;
+	vdda-pll-supply = <&vreg_l5e>;
+	status = "okay";
+
+	/* No Type-C orientation switch here: give the PHY a fixed orientation
+	 * through the USB3 lane mapping (port 0, endpoint 1), which also puts
+	 * it in USB3-only mode (phy-qcom-qmp-combo.c, usb3_data_lanes[]).
+	 */
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		port@0 {
+			reg = <0>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			endpoint@1 {
+				reg = <1>;
+				data-lanes = <USBSS_LANES>;
+			};
+		};
+	};
+};
+
+&usb_sec {
+	/delete-property/ qcom,select-utmi-as-pipe-clk;
+};
+
+&usb_sec_dwc3 {
+	phys = <&usb_sec_hsphy>, <&usb_sec_qmpphy QMP_USB43DP_USB3_PHY>;
+	phy-names = "usb2-phy", "usb3-phy";
+	/delete-property/ maximum-speed;
+};

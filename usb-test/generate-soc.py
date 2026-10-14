@@ -78,7 +78,7 @@ for label in ('gcc', 'config_noc', 'system_noc', 'aggre1_noc', 'aggre2_noc',
               'gpucc', 'adreno_smmu', 'gmu', 'gpu', 'tcsr_mutex',
               'cpufreq_hw', 'qupv3_id_2',
               'apss_shared', 'aoss_qmp', 'remoteproc_adsp', 'spmi_bus',
-              'tsens0', 'tsens1'):
+              'tsens0', 'tsens1', 'usb_sec_qmpphy'):
     text = node(label)
     if label in ('tlmm', 'gpucc', 'adreno_smmu', 'gmu', 'tcsr_mutex', 'cpufreq_hw',
                  'apss_shared', 'aoss_qmp', 'spmi_bus', 'tsens0', 'tsens1'):
@@ -104,6 +104,19 @@ for label in ('gcc', 'config_noc', 'system_noc', 'aggre1_noc', 'aggre2_noc',
             end += 1
         assert text[end] == ';', label
         text = text[:start] + text[end + 1:]
+    if label == 'usb_sec_qmpphy':
+        # Combo USB3/DP PHY: keep it USB-only. Drop the OF graph (orientation
+        # and DisplayPort plumbing, whose endpoints are not extracted); the
+        # PHY then runs in its default (normal) orientation.
+        start = text.index('ports {')
+        depth, end = 1, text.index('{', start) + 1
+        while depth:
+            depth += {'{': 1, '}': -1}.get(text[end], 0)
+            end += 1
+        assert text[end] == ';', label
+        text = text[:start] + text[end + 1:]
+        for prop in ('orientation-switch;', 'mode-switch;'):
+            text = text.replace(prop, '')
     if label == 'apps_rsc':
         # Baseline has no cluster idle power domain, and this test never suspends.
         text = text.replace('power-domains = <&cluster_pd>;', '')

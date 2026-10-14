@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* As sc8180xp-dell-usbss.dts, with the PHY fixed to the reversed orientation. */
+#define USBSS_LANES 2 3
+#include "sc8180xp-dell-usbss.dts"
