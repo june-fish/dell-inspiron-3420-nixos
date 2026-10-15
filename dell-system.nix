@@ -141,6 +141,9 @@ in {
     "qcom_wdt.early_enable=1"
     "watchdog.open_timeout=300"
     "panic=10"
+    # panic records (and DPM watchdog backtraces) to EFI variables; RAM
+    # (ramoops) is cleared by the firmware on every reset
+    "pstore.backend=efi_pstore"
     "sysrq_always_enabled=1"
     "log_buf_len=8M"
     # lets tools/dell-reboot.sh tell which system came up

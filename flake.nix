@@ -127,6 +127,16 @@
                 # Built in so that it can guard the boot itself (see
                 # qcom_wdt.early_enable in the local kernel tree).
                 QCOM_WDT = mkForce yes;
+                # pstore: ramoops RAM does not survive a reset on this machine (the
+                # firmware clears it); records go to EFI variables (efi-pstore).
+                PSTORE_RAM = mkForce yes;
+                PSTORE_CONSOLE = yes;
+                PSTORE_PMSG = yes;
+                # A device PM callback that stalls panics (with its backtrace) before
+                # the hardware watchdog resets; efi-pstore keeps the record.
+                DPM_WATCHDOG = yes;
+                DPM_WATCHDOG_TIMEOUT = freeform "8";
+                DPM_WATCHDOG_WARNING_TIMEOUT = freeform "4";
                 # The display clock controller parks the MDP clock on XO when it
                 # probes, which ends the firmware picture. As a module (and
                 # blacklisted in the display test entry) it only touches

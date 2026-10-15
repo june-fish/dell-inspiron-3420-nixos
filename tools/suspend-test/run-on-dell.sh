@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# run-on-dell.sh [STAGE...] : staged s2idle test, run ON the laptop (via
+# systemd-run). Stages: freezer devices platform (pm_test levels), s2idle
+# (a real sleep with a 5 s RTC wake). Default: all of them in that order.
+# The watchdog keeps counting through suspend (qcom_wdt
+# keep_running_in_suspend), so a stage that hangs resets the machine within
+# ~20 s; the log on disk then ends at the stage that hung.
+log=/var/log/dell-suspend-test.log
+say(){ echo "$(date -Is) $*" >> $log; [ -w /dev/pmsg0 ] && echo "suspend-test: $*" > /dev/pmsg0; sync; }
+p=/sys/module/qcom_wdt/parameters/keep_running_in_suspend
+[ -w $p ] || { say "no $p: kernel without the watchdog patch, refusing"; exit 1; }
+echo Y > $p
+echo 1 > /sys/power/pm_debug_messages 2>/dev/null
+# Keep the console (and with it the pstore console in RAM) printing through
+# suspend, with one line per device callback: after a watchdog reset,
+# /sys/fs/pstore/console-ramoops-0 shows the last callback that ran.
+echo N > /sys/module/printk/parameters/console_suspend
+echo 1 > /sys/power/pm_print_times
+echo 8 > /proc/sys/kernel/printk
+say "start: $(cat /sys/power/mem_sleep), kernel $(uname -r), wdt keep=$(cat $p)"
+stages=${*:-freezer devices platform s2idle}
+for stage in $stages; do
+  [ $stage = s2idle ] && continue
+  echo $stage > /sys/power/pm_test
+  say "stage $stage: suspending"
+  dmesg -C
+  echo freeze > /sys/power/state; rc=$?
+  say "stage $stage: back rc=$rc"; dmesg >> $log; sync
+done
+echo none > /sys/power/pm_test
+case " $stages " in *" s2idle "*) n=3;; *) n=0;; esac
+for i in $(seq 1 $n); do
+  say "s2idle $i: rtcwake in 5 s"
+  dmesg -C
+  rtcwake -m no -s 5 >/dev/null
+  echo freeze > /sys/power/state; rc=$?
+  say "s2idle $i: back rc=$rc, wakeup count $(cat /sys/power/wakeup_count)"; dmesg >> $log
+  cat /sys/kernel/debug/suspend_stats 2>/dev/null | head -12 >> $log; sync
+done
+echo N > $p
+say "done"
