@@ -22,7 +22,9 @@ let
   # `display` entry. The root is on the NVMe, so the ADSP is no concern.
   # Everything in one tree: audio (WCD9340: headphones, mics) + ADSP +
   # native display + Type-C (USB3, DP alt mode).
-  dtbName = "sc8180xp-dell-typec-audio.dtb";
+  # sc8180xp-dell-ssd: typec-audio plus the NVMe on the firmware-trained
+  # x4 link through a generic ECAM host (2.1 GB/s instead of 1.5 at x2).
+  dtbName = "sc8180xp-dell-ssd.dtb";
   # Stock UCM tree plus the Dell profile from ucm/ucm2.
   dellUcm = pkgs.runCommand "dell-alsa-ucm2" { } ''
     cp -r ${pkgs.alsa-ucm-conf}/share/alsa/ucm2 $out

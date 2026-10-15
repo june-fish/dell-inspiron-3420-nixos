@@ -958,4 +958,35 @@ pkgs.runCommand "dell-usb-test-dtb" {
   fdtget -t s $c /soc/clock-controller@af00000 clock-names | grep -q dptx1_phy_pll_link_clk
   # Existing trees contain no display node at all.
   ! fdtget $out/sc8180xp-dell-thermal.dtb /soc/clock-controller@af00000 status 2>/dev/null
+  # The installed system's tree: typec-audio with the NVMe on the link the
+  # firmware trained at x4 (tools/pcie-ecam/make.sh explains; kernel patch
+  # "snps,dw-pcie-ecam-rp"). Only valid when the firmware booted from or
+  # read the SSD, which is how the installed system always starts.
+  c=$out/sc8180xp-dell-ssd.dtb
+  imap=$(fdtget -t x $out/sc8180xp-dell-typec-audio.dtb /soc/pcie@1c18000 interrupt-map | sed 's/\b\([0-9a-f]\+\)\b/0x\1/g')
+  dtc -q -I dtb -O dts -o ssd.dts $out/sc8180xp-dell-typec-audio.dtb
+  cat >> ssd.dts <<DTS
+&{/soc/pcie@1c18000} { status = "disabled"; };
+&{/soc/phy@1c1c000} { status = "disabled"; };
+/ {
+	pcie-ecam@70000000 {
+		compatible = "snps,dw-pcie-ecam-rp";
+		device_type = "pci";
+		reg = <0x0 0x70000000 0x0 0x200000>;
+		bus-range = <0x0 0x1>;
+		linux,pci-domain = <2>;
+		#address-cells = <3>;
+		#size-cells = <2>;
+		ranges = <0x02000000 0x0 0x70200000 0x0 0x70200000 0x0 0x1df0000>;
+		#interrupt-cells = <1>;
+		interrupt-map-mask = <0x0 0x0 0x0 0x7>;
+		interrupt-map = <$imap>;
+		dma-coherent;
+	};
+};
+DTS
+  dtc -q -I dts -O dtb -o $c ssd.dts
+  test "$(fdtget -t s $c /pcie-ecam@70000000 compatible)" = snps,dw-pcie-ecam-rp
+  test "$(fdtget -t s $c /soc/pcie@1c18000 status)" = disabled
+  fdtget -t x $c /pcie-ecam@70000000 interrupt-map | grep -q " 297 4 "
 ''

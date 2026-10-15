@@ -12,7 +12,7 @@ Updated 2026-10-15. Details and evidence for every line are in
 | Backlight | Works | `/sys/class/backlight/backlight` |
 | GPU (Adreno 680) | Works | GNOME renders on it; zap shader fetched from Windows at boot |
 | Internal keyboard, touchpad | Works | I2C HID |
-| NVMe SSD | Works at 2 of 4 lanes | 664 MB/s; four-lane attempt failed |
+| NVMe SSD | Works at x4 on the installed system | firmware-trained Gen3 x4 link used through a generic ECAM host (`sc8180xp-dell-ssd.dtb`, kernel `snps,dw-pcie-ecam-rp`): 2.1 GB/s sequential vs 1.5 GB/s at x2 with qcom-pcie; INTx only (one queue, 67k vs 77k 4K IOPS). Live/USB boots still use qcom-pcie at x2 |
 | Wi-Fi | Works | board file bundled; QCA6390 (ath11k) on 5 GHz: 1170 Mbit/s link, 83 down / 188 up measured (2026-10-15) |
 | USB-A, USB 2 on USB-C | Works | |
 | USB 3 speed, USB-C orientation | Works (`typec` tree, default `display` entry) | QMP combo PHYs as orientation switches, PI3USB102 SBU muxes, pmic_glink connector graphs (same Type-C design as the Lenovo Flex 5G); stick at 5 Gb/s, dock hub at 10 Gb/s |
@@ -43,7 +43,7 @@ Updated 2026-10-15. Details and evidence for every line are in
 
 `dell-system.nix`, installed with `tools/install-ssd.sh` (stages `format`,
 `mount`, `build`, `install`, `efi`; `deploy` updates the running system).
-Device tree `sc8180xp-dell-typec.dtb` (native display, ADSP, Type-C). GNOME
+Device tree `sc8180xp-dell-ssd.dtb` (native display, ADSP, Type-C, audio, NVMe x4 via ECAM). GNOME
 (GDM, no autologin; user `june`, initial password `changeme`) on msm/freedreno.
 Tailscale joins with SSH (state on the SSD, auth key in
 `/var/lib/dell-tailscale/authkey`). Firmware boot order: USB, NixOS (SSD),
