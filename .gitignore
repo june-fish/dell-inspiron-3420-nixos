@@ -1,2 +1,10 @@
 result
 result-fast
+# out-of-tree module build artefacts
+tools/*/.*.cmd
+tools/*/*.o
+tools/*/*.ko
+tools/*/*.mod*
+tools/*/.module-common.o
+tools/*/Module.symvers
+tools/*/modules.order
