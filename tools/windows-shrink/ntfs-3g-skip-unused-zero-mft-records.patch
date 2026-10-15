@@ -1,0 +1,120 @@
+diff --git a/ntfsprogs/ntfsclone.c b/ntfsprogs/ntfsclone.c
+index f8709c7..12eee07 100644
+--- a/ntfsprogs/ntfsclone.c
++++ b/ntfsprogs/ntfsclone.c
+@@ -1964,6 +1964,35 @@ static void mft_inode_write_with_same_usn(ntfs_volume *volume, ntfs_inode *ni)
+ 	}
+ }
+ 
++/*
++ * Local patch (dell3420): Windows can leave MFT records it has never used
++ * entirely zero (no multi-sector header), e.g. reserved records 16-23 and
++ * the tail of a freshly extended $MFT. Reading such a record fails the
++ * fixup with EINVAL. If the $MFT bitmap says the record is not in use it
++ * holds no attributes and no clusters, so skip it like an EIO/ENOENT
++ * record. A record that IS marked in use, or any other error, still aborts.
++ */
++static int skippable_unused_record(ntfs_volume *vol, s64 inode)
++{
++	int err = errno;
++	u8 byte;
++
++	if (err != EINVAL || !vol->mftbmp_na)
++		return 0;
++	if (ntfs_attr_pread(vol->mftbmp_na, inode >> 3, 1, &byte) != 1) {
++		errno = err;
++		return 0;
++	}
++	if (byte & (1 << (inode & 7))) {
++		errno = err;
++		return 0;
++	}
++	fprintf(stderr, "Skipping unused MFT record %lld "
++		"(not in use per $MFT bitmap, no valid record header)\n",
++		(long long)inode);
++	return 1;
++}
++
+ static int walk_clusters(ntfs_volume *volume, struct ntfs_walk_cluster *walk)
+ {
+ 	s64 inode = 0;
+@@ -2024,7 +2053,8 @@ static int walk_clusters(ntfs_volume *volume, struct ntfs_walk_cluster *walk)
+ 		if ((ni = ntfs_inode_open(volume, mref)) == NULL) {
+ 			/* FIXME: continue only if it make sense, e.g.
+ 			   MFT record not in use based on $MFT bitmap */
+-			if (errno == EIO || errno == ENOENT)
++			if (errno == EIO || errno == ENOENT
++			    || skippable_unused_record(volume, inode))
+ 				continue;
+ 			perr_exit("Reading inode %lld failed",
+ 				(long long)inode);
+diff --git a/ntfsprogs/ntfsresize.c b/ntfsprogs/ntfsresize.c
+index 16f3705..eba3a7b 100644
+--- a/ntfsprogs/ntfsresize.c
++++ b/ntfsprogs/ntfsresize.c
+@@ -1048,6 +1048,35 @@ static int inode_close(ntfs_inode *ni)
+ 	return 0;
+ }
+ 
++/*
++ * Local patch (dell3420): Windows can leave MFT records it has never used
++ * entirely zero (no multi-sector header), e.g. reserved records 16-23 and
++ * the tail of a freshly extended $MFT. Reading such a record fails the
++ * fixup with EINVAL. If the $MFT bitmap says the record is not in use it
++ * holds no attributes and no clusters, so skip it like an EIO/ENOENT
++ * record. A record that IS marked in use, or any other error, still aborts.
++ */
++static int skippable_unused_record(ntfs_volume *vol, s64 inode)
++{
++	int err = errno;
++	u8 byte;
++
++	if (err != EINVAL || !vol->mftbmp_na)
++		return 0;
++	if (ntfs_attr_pread(vol->mftbmp_na, inode >> 3, 1, &byte) != 1) {
++		errno = err;
++		return 0;
++	}
++	if (byte & (1 << (inode & 7))) {
++		errno = err;
++		return 0;
++	}
++	fprintf(stderr, "Skipping unused MFT record %lld "
++		"(not in use per $MFT bitmap, no valid record header)\n",
++		(long long)inode);
++	return 1;
++}
++
+ /**
+  * walk_inodes
+  *
+@@ -1080,7 +1109,8 @@ static int build_allocation_bitmap(ntfs_volume *vol, ntfsck_t *fsck)
+ 		if ((ni = ntfs_inode_open(vol, (MFT_REF)inode)) == NULL) {
+ 			/* FIXME: continue only if it make sense, e.g.
+ 			   MFT record not in use based on $MFT bitmap */
+-			if (errno == EIO || errno == ENOENT)
++			if (errno == EIO || errno == ENOENT
++			    || skippable_unused_record(vol, inode))
+ 				continue;
+ 			perr_printf("Reading inode %lld failed",
+ 					(long long)inode);
+@@ -1155,7 +1185,8 @@ static void set_resize_constraints(ntfs_resize_t *resize)
+ 
+ 		ni = ntfs_inode_open(resize->vol, (MFT_REF)inode);
+ 		if (ni == NULL) {
+-			if (errno == EIO || errno == ENOENT)
++			if (errno == EIO || errno == ENOENT
++			    || skippable_unused_record(resize->vol, inode))
+ 				continue;
+ 			perr_exit("Reading inode %lld failed",
+ 					(long long)inode);
+@@ -2218,7 +2249,8 @@ static void relocate_inode(ntfs_resize_t *resize, MFT_REF mref, int do_mftdata)
+ 	if (ntfs_file_record_read(vol, mref, &resize->mrec, NULL)) {
+ 		/* FIXME: continue only if it make sense, e.g.
+ 		   MFT record not in use based on $MFT bitmap */
+-		if (errno == EIO || errno == ENOENT)
++		if (errno == EIO || errno == ENOENT
++		    || skippable_unused_record(vol, MREF(mref)))
+ 			return;
+ 		perr_exit("ntfs_file_record_record");
+ 	}
