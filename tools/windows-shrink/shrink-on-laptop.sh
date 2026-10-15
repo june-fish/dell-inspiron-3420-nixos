@@ -26,7 +26,7 @@ TEST_MODE=${TEST_MODE:-0}
 P7_UUID=BBF80D6D-55C3-4D70-AFD0-D668A4FD5FB7
 P7_START=804864
 P7_SIZE_OLD=385146880        # sectors, current (= NTFS size + 1)
-P7_SIZE_NEW=167772160        # sectors, 80 GiB
+P7_SIZE_NEW=109051904        # sectors, 52 GiB (ntfsresize minimum 34694 MiB + ~18 GiB free)
 NEW_BYTES=$((P7_SIZE_NEW * 512))
 NTFS_SECTORS_OLD=385146879
 # sha256 of the NTFS boot sector as of 2026-10-15 (same as the backup copy

@@ -22,7 +22,9 @@ python3 -I -B "$HERE/assemble.py" "$W/orig.img" "$B/p7-metadata-extents.txt" "$W
 	"$B/p7-first-1MiB.bin" "$B/p7-backup-bootsector.bin" $((385146880 * 512))
 rm "$W/meta.bin"
 cd "$HERE"
-python3 -I -B stampimg.py "$W/orig.img" 20971519 "$B/p7-metadata-extents.txt"
+NEW=$(sed -n 's/^P7_SIZE_NEW=\([0-9]*\).*/\1/p' "$HERE/../shrink-on-laptop.sh")
+LASTC=$((NEW / 8 - 1))   # last 4 KiB cluster that stays
+python3 -I -B stampimg.py "$W/orig.img" "$LASTC" "$B/p7-metadata-extents.txt"
 cp --sparse=always "$W/orig.img" "$W/p7.img"
 rm -f "$W/disk.img"; truncate -s $((500118192 * 512)) "$W/disk.img"
 sfdisk "$W/disk.img" <"$HERE/../partition-table-current.sfdisk" >/dev/null
@@ -31,5 +33,5 @@ export DISK=$W/disk.img PART=$W/p7.img TEST_MODE=1 NTFSRESIZE=$NR
 bash "$W/shrink-on-laptop.sh" commit >"$W/commit.out" 2>&1 || { tail -20 "$W/commit.out"; exit 1; }
 grep '^== ' "$W/commit.out"
 python3 -I -B verify.py "$W/p7.img" 0
-python3 -I -B checkstamps.py "$W/orig.img" "$W/p7.img" 20971519 "$B/p7-metadata-extents.txt"
+python3 -I -B checkstamps.py "$W/orig.img" "$W/p7.img" "$LASTC" "$B/p7-metadata-extents.txt"
 python3 -I -B cmpattrs.py "$W/orig.img" "$W/p7.img"
