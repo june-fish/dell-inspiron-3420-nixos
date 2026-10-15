@@ -158,6 +158,9 @@ in {
     extraUpFlags = [ "--ssh" "--hostname=dell3420" ];
   };
   networking.firewall.trustedInterfaces = [ "tailscale0" ];
+  # Docked, dock Ethernet and Wi-Fi share a subnet; strict rp filtering
+  # drops every reply arriving on Wi-Fi.
+  networking.firewall.checkReversePath = "loose";
   # nixpkgs' autoconnect only sends the auth key when the backend state
   # changes; if that first `tailscale up` fails (network not up yet, e.g. a
   # slow DHCP on a new network) it waits in NeedsLogin until the start

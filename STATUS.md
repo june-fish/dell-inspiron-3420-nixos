@@ -13,7 +13,7 @@ Updated 2026-10-15. Details and evidence for every line are in
 | GPU (Adreno 680) | Works | GNOME renders on it; zap shader fetched from Windows at boot |
 | Internal keyboard, touchpad | Works | I2C HID |
 | NVMe SSD | Works at 2 of 4 lanes | 664 MB/s; four-lane attempt failed |
-| Wi-Fi | Works | board file bundled |
+| Wi-Fi | Works | board file bundled; QCA6390 (ath11k) on 5 GHz: 1170 Mbit/s link, 83 down / 188 up measured (2026-10-15) |
 | USB-A, USB 2 on USB-C | Works | |
 | USB 3 speed, USB-C orientation | Works (`typec` tree, default `display` entry) | QMP combo PHYs as orientation switches, PI3USB102 SBU muxes, pmic_glink connector graphs (same Type-C design as the Lenovo Flex 5G); stick at 5 Gb/s, dock hub at 10 Gb/s |
 | RTC | Works | offset from UEFI variable |
@@ -22,7 +22,7 @@ Updated 2026-10-15. Details and evidence for every line are in
 | Lid switch | Works | TLMM 121, low when closed (logind ignores it on purpose for now) |
 | Power key | Works | KEY_POWER on press/release; reboots still come back with its driver loaded |
 | Bluetooth | Not working | ACPI rails say a separate WCN3998 on uart13; with its LDOs, enable and RF clock it still never answers |
-| Audio | Headphones work; mics found | WCD9340 codec over SLIMbus; tone heard in earbuds. The two microphones (DMIC0/1) record noise, not yet checked with real sound. Speakers: amplifiers not found |
+| Audio | Headphones work; mics found | WCD9340 codec over SLIMbus; tone heard in earbuds. The two microphones (DMIC0/1) record noise, not yet checked with real sound. UCM profile in `ucm/` (Headphones + Mic, HiFi verb) for PipeWire on the SSD system. Speakers: amplifiers not found |
 | Camera | Not started | |
 | Watchdog | Works | hung test boots reset themselves; test boots without network reboot after ~4 min |
 | Suspend | Not started | all sleep states are refused on purpose |
