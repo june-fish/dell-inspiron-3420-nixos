@@ -13,6 +13,11 @@
 #   tools/install-ssd.sh install   nixos-install, Tailscale key, firmware copy
 #   tools/install-ssd.sh efi       boot entry "NixOS (SSD)" after USB
 #   tools/install-ssd.sh umount    unmount /mnt (before a reboot)
+#   tools/install-ssd.sh deploy    with the SSD system running: build the
+#                                  current config into its store, make it
+#                                  the boot default (reboot to use it:
+#                                  tools/boot-ssd-once.sh, then
+#                                  tools/dell-reboot.sh ssd)
 #
 # Disk layout (512-byte sectors; p1-p8 are firmware/Windows, never touched):
 #   p7  Windows  804864    + 109051904 (52 GiB, after the shrink)
@@ -72,7 +77,11 @@ mount)
 	   mountpoint -q /mnt/boot || mount -o umask=0077 /dev/disk/by-label/DELLBOOT /mnt/boot
 	   df -h /mnt /mnt/nix /mnt/var /mnt/home /mnt/boot"
 	;;
-build)
+build|deploy)
+	if [ "$STAGE" = deploy ]; then
+		r "grep -q dell.dt=ssd /proc/cmdline" || { echo "not the SSD system"; exit 1; }
+		STORE="ssh-ng://root@$IP"
+	fi
 	# x86-built parts (kernel, its modules, device trees) are built here and
 	# copied; the rest builds or substitutes on the laptop, straight into
 	# /mnt's store. Which ones: every x86_64 derivation that an aarch64 one
@@ -101,6 +110,11 @@ print("\n".join(sorted(need)))')
 		--option substituters https://cache.nixos.org/ \
 		"$FLAKE#nixosConfigurations.dell.config.system.build.toplevel")
 	echo "$TOP" | tee "$REPO/logs/ssd-toplevel.txt"
+	if [ "$STAGE" = deploy ]; then
+		r "set -e; nix-env -p /nix/var/nix/profiles/system --set $TOP
+		   $TOP/bin/switch-to-configuration boot
+		   cat /boot/EFI/dell-linux/grub.cfg | grep -E 'menuentry|default'"
+	fi
 	;;
 install)
 	TOP=$(cat "$REPO/logs/ssd-toplevel.txt")

@@ -63,11 +63,32 @@ let
       set rotate=1
     fi
     save_env rotate
+    # One boot of another entry (tools/boot-ssd-once.sh sets oneshot=ssd);
+    # the rotation above still advances, so a failed one-shot boot is
+    # followed by the usual alternation.
+    if [ -n "$oneshot" ]; then
+      set default="$oneshot"
+      set oneshot=
+      save_env oneshot
+    fi
 
     ${liveEntry "test" "Dell live NixOS, device tree under test" testDtb " qcom_wdt.early_enable=1 watchdog.open_timeout=300 panic=10"}
     ${liveEntry "known-good" "Dell live NixOS, known-good device tree (USB, NVMe, Wi-Fi, keyboard, touchpad, GPU)" dtbName ""}
     ${liveEntry "test-verbose" "Dell live NixOS, test device tree, verbose" testDtb " keep_bootcon ignore_loglevel"}
     ${liveEntry "display" "Dell live NixOS, native display" displayDtb " cma=256M msm.kms_no_iommu=1 qcom_wdt.early_enable=1 watchdog.open_timeout=300 panic=10"}
+
+    # The installed system on the NVMe (dell-system.nix): hand over to its
+    # own GRUB menu on DELLBOOT. The firmware ignores BootNext on this
+    # machine, so this is the way to reach it with the stick plugged in.
+    menuentry 'NixOS on the internal SSD (hands over to its own GRUB menu)' --id ssd {
+      if search --no-floppy --file --set=root /EFI/dell-linux/marker; then
+        set prefix=($root)/EFI/dell-linux
+        configfile /EFI/dell-linux/grub.cfg
+      fi
+      echo 'SSD boot partition not found, rebooting'
+      sleep 3
+      reboot
+    }
   '');
 in {
   imports = [ "${modulesPath}/installer/netboot/netboot-minimal.nix" ];

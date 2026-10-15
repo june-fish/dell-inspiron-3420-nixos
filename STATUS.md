@@ -1,14 +1,14 @@
 # Dell Inspiron 14 3420 (sc8180xp) on Linux: hardware status
 
-Updated 2026-10-13. Details and evidence for every line are in
+Updated 2026-10-15. Details and evidence for every line are in
 `BOOT-RESULTS.md`; this file is the short version.
 
 | Hardware | State | Notes |
 |---|---|---|
-| Boot | Works | GRUB + device tree from USB; `acpi=off` |
+| Boot | Works | GRUB + device tree from USB, or the installed system's own GRUB on the SSD (DELLBOOT, p9); `acpi=off` |
 | CPUs, frequency scaling | Works | 8 cores, 0.3-1.77 / 0.83-3.15 GHz |
 | Temperatures, throttling | Works | tsens; passive trip 90 C; no power-off trip yet |
-| Display | Works natively, plus external monitors (default `display` entry) | msm DPU + eDP on `sc8180xp-dell-display.dtb`, `msm.kms_no_iommu=1 cma=256M`, VBIF memtype fix in the kernel; fbcon and GPU (kmscube) on the panel. External DisplayPort over USB-C (dock) works with two kernel fixes to pmic_glink_altmode for sc8180x. Other entries and the GNOME stick system still use simpledrm on the firmware framebuffer |
+| Display | Works natively, plus external monitors (default `display` entry) | msm DPU + eDP on `sc8180xp-dell-display.dtb`, `msm.kms_no_iommu=1 cma=256M`, VBIF memtype fix in the kernel; fbcon and GPU (kmscube) on the panel. External DisplayPort over USB-C (dock) works with two kernel fixes to pmic_glink_altmode for sc8180x. GNOME on the SSD system drives the panel and a 1680x1050 dock monitor through msm (needed a dumb-buffer size fix for freedreno imports). Other live entries still use simpledrm |
 | Backlight | Works | `/sys/class/backlight/backlight` |
 | GPU (Adreno 680) | Works | GNOME renders on it; zap shader fetched from Windows at boot |
 | Internal keyboard, touchpad | Works | I2C HID |
@@ -26,8 +26,8 @@ Updated 2026-10-13. Details and evidence for every line are in
 | Camera | Not started | |
 | Watchdog | Works | hung test boots reset themselves; test boots without network reboot after ~4 min |
 | Suspend | Not started | all sleep states are refused on purpose |
-| ZFS | Works (tested) | pinned OpenZFS commit, see `zfs-master.nix` |
-| Install to SSD | On hold | SSD has firmware partitions; Windows must be shrunk from Windows |
+| ZFS | Works (tested), not used | pinned OpenZFS commit, see `zfs-master.nix`; the SSD install uses btrfs |
+| Install to SSD | Done (2026-10-15) | NixOS + GNOME on btrfs (p10: `@`, `@home`, `@var`, `@nix`), GRUB on DELLBOOT (p9), Windows shrunk to 52 GiB and still in the boot menu; see BOOT-RESULTS.md "Installed on the SSD" |
 
 ## What is on the USB stick
 
@@ -35,7 +35,20 @@ Updated 2026-10-13. Details and evidence for every line are in
   battery/charging, but the stick drops off USB once the ADSP starts).
 - A full NixOS + GNOME system (root on the stick, user `june`, password
   `dell3420`, SSH keys installed), Adreno-rendered.
-- Boots alternate between `known-good` and the GNOME system.
+- Boots alternate between `display` and `known-good`. Entry `ssd` hands
+  over to the SSD system's GRUB; `tools/boot-ssd-once.sh` selects it for one
+  boot (grubenv `oneshot`), since the firmware ignores `BootNext`.
+
+## Installed system (internal SSD)
+
+`dell-system.nix`, installed with `tools/install-ssd.sh` (stages `format`,
+`mount`, `build`, `install`, `efi`; `deploy` updates the running system).
+Device tree `sc8180xp-dell-typec.dtb` (native display, ADSP, Type-C). GNOME
+(GDM, no autologin; user `june`, initial password `changeme`) on msm/freedreno.
+Tailscale joins with SSH (state on the SSD, auth key in
+`/var/lib/dell-tailscale/authkey`). Firmware boot order: USB, NixOS (SSD),
+Windows; with the stick plugged in, reach the SSD with
+`tools/boot-ssd-once.sh && tools/dell-reboot.sh ssd`, or pull the stick.
 
 ## Device trees (`usb-test/`), each layered on the previous
 
@@ -46,6 +59,6 @@ backlight) -> `thermal` (default; includes the watchdog) -> `adsp-probe`
 
 ## Local kernel patches (`linux/`, branch `dellimg`)
 
-QSEECOM allow-list entry, I2C GENI `no_dma`, rpmhpd keeps boot votes with
+QSEECOM allow-list entry, msm dumb buffers sized for freedreno's row alignment, I2C GENI `no_dma`, rpmhpd keeps boot votes with
 `pd_ignore_unused`, firmware-SMMU pass-through helper, UCSI registration
 retry, `qcom_wdt.early_enable`. Kernel config: `DRM_SIMPLEDRM=y`, `DMABUF_DEBUG=n`.
