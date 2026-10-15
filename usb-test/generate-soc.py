@@ -10,6 +10,9 @@ import re
 import sys
 
 soc = pathlib.Path(sys.argv[1]).read_text()
+# 'typec': keep the Type-C USB controllers' SuperSpeed PHYs and OF graphs and
+# both QMP combo PHYs (USB3 + DisplayPort), for the Type-C/DP alt-mode trees.
+TYPEC = len(sys.argv) > 2 and sys.argv[2] == 'typec'
 # Keep strings but remove comments before balanced-brace extraction.
 soc = re.sub(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"',
              lambda m: m[0] if m[0].startswith('"') else '', soc, flags=re.S)
@@ -45,7 +48,10 @@ def named_node(name):
     return soc[start:end] + ';\n'
 
 
-print('// Generated from target kernel sc8180x.dtsi; do not edit.\n/ {')
+print('// Generated from target kernel sc8180x.dtsi; do not edit.')
+if TYPEC:
+    print('#include <dt-bindings/phy/phy-qcom-qmp.h>')
+print('/ {')
 # SMP2P link to the ADSP (adsp_smp2p_in/out, referenced by remoteproc_adsp).
 # Enabled upstream; kept off unless a board file opts in.
 _smp2p = named_node('smp2p-lpass')
@@ -78,7 +84,7 @@ for label in ('gcc', 'config_noc', 'system_noc', 'aggre1_noc', 'aggre2_noc',
               'gpucc', 'adreno_smmu', 'gmu', 'gpu', 'tcsr_mutex',
               'cpufreq_hw', 'qupv3_id_2',
               'apss_shared', 'aoss_qmp', 'remoteproc_adsp', 'spmi_bus',
-              'tsens0', 'tsens1', 'usb_sec_qmpphy'):
+              'tsens0', 'tsens1', 'usb_sec_qmpphy') + (('usb_prim_qmpphy',) if TYPEC else ()):
     text = node(label)
     if label in ('tlmm', 'gpucc', 'adreno_smmu', 'gmu', 'tcsr_mutex', 'cpufreq_hw',
                  'apss_shared', 'aoss_qmp', 'spmi_bus', 'tsens0', 'tsens1'):
@@ -87,7 +93,7 @@ for label in ('gcc', 'config_noc', 'system_noc', 'aggre1_noc', 'aggre2_noc',
         # touch clocks, power domains and a second SMMU.
         cut = text.index('{') + 1
         text = text[:cut] + '\nstatus = "disabled";\n' + text[cut:]
-    if label in ('usb_prim', 'usb_sec'):
+    if label in ('usb_prim', 'usb_sec') and not TYPEC:
         # The Type-C controllers reference the QMP combo PHYs (SuperSpeed and
         # DisplayPort), which are not extracted. Slice them down to USB2 only:
         # one HS PHY, no SuperSpeed graph. They stay disabled unless a board
@@ -104,7 +110,7 @@ for label in ('gcc', 'config_noc', 'system_noc', 'aggre1_noc', 'aggre2_noc',
             end += 1
         assert text[end] == ';', label
         text = text[:start] + text[end + 1:]
-    if label == 'usb_sec_qmpphy':
+    if label == 'usb_sec_qmpphy' and not TYPEC:
         # Combo USB3/DP PHY: keep it USB-only. Drop the OF graph (orientation
         # and DisplayPort plumbing, whose endpoints are not extracted); the
         # PHY then runs in its default (normal) orientation.

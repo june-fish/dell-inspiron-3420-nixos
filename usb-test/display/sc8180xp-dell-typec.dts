@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* Type-C done properly: SuperSpeed with orientation switching and
+ * DisplayPort alt mode on both USB-C ports, on top of the ADSP + native
+ * display tree (sc8180xp-dell-adsp-display.dts).
+ *
+ * This laptop's Type-C hardware matches the Lenovo Flex 5G
+ * (sc8180x-lenovo-flex-5g.dts), as the ACPI UCSI device shows: its six GPIO
+ * resources (DSDT UCS0 _CRS) are TLMM 38/58 (CC orientation inputs) and
+ * 152/100 and 188/187, exactly the enable/select lines of the Flex 5G's two
+ * Pericom PI3USB102 SBU muxes (port 0: 152 OE#, 100 SEL; port 1: 188 OE#,
+ * 187 SEL), the outputs Windows' Type-C driver drives. Port 0 is usb_prim
+ * (a600000, its QMP combo PHY 88e8000, DisplayPort controller dp0), port 1
+ * is usb_sec (a800000, 88ed000, dp1); on this machine the dock sits on
+ * port 1. pmic_glink_altmode reports orientation and DP pin assignment
+ * from the ADSP and drives the PHYs and SBU muxes through the OF graph.
+ *
+ * Built with the "typec" SoC slices (generate-soc.py / generate-display-
+ * soc.py typec), which keep the controllers' USB3 PHYs and graphs, both
+ * combo PHYs and the DP controllers. DP controllers: no rpmhpd domain and no
+ * OPP table, as for eDP (sc8180xp-dell-display.dts).
+ */
+#define DELL_DISPLAY_BASE "adsp/sc8180xp-dell-adsp.dts"
+#include "sc8180xp-dell-display.dts"
+#include <dt-bindings/phy/phy-qcom-qmp.h>
+
+/ {
+	usbprim-sbu-mux {
+		compatible = "pericom,pi3usb102", "gpio-sbu-mux";
+		enable-gpios = <&tlmm 152 GPIO_ACTIVE_LOW>;
+		select-gpios = <&tlmm 100 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&usbprim_sbu_default>;
+		mode-switch;
+		orientation-switch;
+
+		port {
+			usbprim_sbu_mux: endpoint {
+				remote-endpoint = <&pmic_glink_con0_sbu>;
+			};
+		};
+	};
+
+	usbsec-sbu-mux {
+		compatible = "pericom,pi3usb102", "gpio-sbu-mux";
+		enable-gpios = <&tlmm 188 GPIO_ACTIVE_LOW>;
+		select-gpios = <&tlmm 187 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&usbsec_sbu_default>;
+		mode-switch;
+		orientation-switch;
+
+		port {
+			usbsec_sbu_mux: endpoint {
+				remote-endpoint = <&pmic_glink_con1_sbu>;
+			};
+		};
+	};
+};
+
+&{/pmic-glink/connector@0} {
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		port@0 {
+			reg = <0>;
+			pmic_glink_con0_hs: endpoint {
+				remote-endpoint = <&usb_prim_dwc3_hs>;
+			};
+		};
+
+		port@1 {
+			reg = <1>;
+			pmic_glink_con0_ss: endpoint {
+				remote-endpoint = <&usb_prim_qmpphy_out>;
+			};
+		};
+
+		port@2 {
+			reg = <2>;
+			pmic_glink_con0_sbu: endpoint {
+				remote-endpoint = <&usbprim_sbu_mux>;
+			};
+		};
+	};
+};
+
+&{/pmic-glink/connector@1} {
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		port@0 {
+			reg = <0>;
+			pmic_glink_con1_hs: endpoint {
+				remote-endpoint = <&usb_sec_dwc3_hs>;
+			};
+		};
+
+		port@1 {
+			reg = <1>;
+			pmic_glink_con1_ss: endpoint {
+				remote-endpoint = <&usb_sec_qmpphy_out>;
+			};
+		};
+
+		port@2 {
+			reg = <2>;
+			pmic_glink_con1_sbu: endpoint {
+				remote-endpoint = <&usbsec_sbu_mux>;
+			};
+		};
+	};
+};
+
+/* Combo PHYs: supplies as on the Flex 5G (PHY L5E 0.88 V, PLL L3C 1.2 V). */
+&usb_prim_qmpphy {
+	vdda-phy-supply = <&vreg_l5e>;
+	vdda-pll-supply = <&vreg_l3c>;
+	orientation-switch;
+	status = "okay";
+};
+
+&usb_prim_qmpphy_out {
+	remote-endpoint = <&pmic_glink_con0_ss>;
+};
+
+&usb_prim_qmpphy_dp_in {
+	remote-endpoint = <&mdss_dp0_out>;
+};
+
+&usb_sec_qmpphy {
+	vdda-phy-supply = <&vreg_l5e>;
+	vdda-pll-supply = <&vreg_l3c>;
+	orientation-switch;
+	status = "okay";
+};
+
+&usb_sec_qmpphy_out {
+	remote-endpoint = <&pmic_glink_con1_ss>;
+};
+
+&usb_sec_qmpphy_dp_in {
+	remote-endpoint = <&mdss_dp1_out>;
+};
+
+/* USB controllers: the USB2-only overrides of the usbc tree come off. */
+&usb_prim {
+	/delete-property/ qcom,select-utmi-as-pipe-clk;
+};
+
+&usb_prim_dwc3 {
+	/delete-property/ maximum-speed;
+};
+
+&usb_prim_dwc3_hs {
+	remote-endpoint = <&pmic_glink_con0_hs>;
+};
+
+&usb_sec {
+	/delete-property/ qcom,select-utmi-as-pipe-clk;
+};
+
+&usb_sec_dwc3 {
+	/delete-property/ maximum-speed;
+};
+
+&usb_sec_dwc3_hs {
+	remote-endpoint = <&pmic_glink_con1_hs>;
+};
+
+/* DisplayPort controllers (alt mode). */
+&mdss_dp0 {
+	/delete-property/ power-domains;
+	/delete-property/ operating-points-v2;
+	status = "okay";
+	/delete-node/ opp-table;
+};
+
+&mdss_dp0_out {
+	data-lanes = <0 1>;
+	remote-endpoint = <&usb_prim_qmpphy_dp_in>;
+};
+
+&mdss_dp1 {
+	/delete-property/ power-domains;
+	/delete-property/ operating-points-v2;
+	status = "okay";
+	/delete-node/ opp-table;
+};
+
+&mdss_dp1_out {
+	data-lanes = <0 1>;
+	remote-endpoint = <&usb_sec_qmpphy_dp_in>;
+};
+
+&tlmm {
+	usbprim_sbu_default: usbprim-sbu-state {
+		oe-n-pins {
+			pins = "gpio152";
+			function = "gpio";
+			bias-disable;
+			drive-strength = <16>;
+			output-high;
+		};
+
+		sel-pins {
+			pins = "gpio100";
+			function = "gpio";
+			bias-disable;
+			drive-strength = <16>;
+		};
+	};
+
+	usbsec_sbu_default: usbsec-sbu-state {
+		oe-n-pins {
+			pins = "gpio188";
+			function = "gpio";
+			bias-disable;
+			drive-strength = <16>;
+			output-high;
+		};
+
+		sel-pins {
+			pins = "gpio187";
+			function = "gpio";
+			bias-disable;
+			drive-strength = <16>;
+		};
+	};
+};

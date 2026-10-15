@@ -887,6 +887,46 @@ pkgs.runCommand "dell-usb-test-dtb" {
   ! fdtget -t s $c /soc/rsc@18200000/power-controller status 2>/dev/null
   test "$(fdtget -t s $c /soc/smmu-passthrough@15000000 compatible)" = linux,qcom-fw-smmu-passthrough
   test "$(fdtget -t s $out/sc8180xp-dell-display.dtb /soc/rsc@18200000/power-controller status)" = disabled
+  # Type-C done properly (SuperSpeed with orientation, DisplayPort alt mode),
+  # on the ADSP + display tree. Built against the "typec" SoC slices, which
+  # go in ./typec and are found before the default ones.
+  mkdir -p typec
+  python3 ${./generate-soc.py} "$soc/sc8180x.dtsi" typec > typec/usb-soc.dtsi
+  python3 ${./display/generate-display-soc.py} "$soc/sc8180x.dtsi" typec > typec/display-soc.dtsi
+  ${pkgs.buildPackages.gcc}/bin/${pkgs.stdenv.cc.targetPrefix}gcc -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
+    -I typec -I . -I ${./.} -I "$soc" -I ${kernelSource}/include \
+    ${./display}/sc8180xp-dell-typec.dts > typec.dts
+  c=$out/sc8180xp-dell-typec.dtb
+  dtc -I dts -O dtb -o $c typec.dts
+  for node in /interconnect-mc-virt /interconnect-camnoc-virt /interconnect-qup-virt \
+              /soc/interconnect@1500000 /soc/interconnect@1620000 /soc/interconnect@16e0000 \
+              /soc/interconnect@1700000 /soc/interconnect@1720000 /soc/interconnect@1740000 \
+              /soc/interconnect@9680000 /soc/rsc@18200000/bcm-voter \
+              /soc/iommu@15000000; do
+    fdtput -t s $c "$node" status disabled
+  done
+  fdtput -d $c /soc/clock-controller@100000 power-domains
+  for u in a4f8800 a6f8800 a8f8800; do
+    fdtput -d $c /soc/usb@$u interconnects
+    fdtput -d $c /soc/usb@$u interconnect-names
+  done
+  fdtput -d $c /soc/usb@a4f8800/usb@a400000 iommus
+  fdtput -d $c /soc/usb@a6f8800/usb@a600000 iommus
+  fdtput -d $c /soc/usb@a8f8800/usb@a800000 iommus
+  fdtput -d $c /soc/pcie@1c18000 interconnects
+  fdtput -d $c /soc/pcie@1c18000 interconnect-names
+  fdtput -d $c /soc/pcie@1c18000 iommu-map
+  cp typec/usb-soc.dtsi $out/usb-soc-typec.dtsi
+  cp typec/display-soc.dtsi $out/display-soc-typec.dtsi
+  test "$(fdtget -t s $c /soc/remoteproc@17300000 status)" = okay
+  test "$(fdtget -t s $c /soc/phy@88e8000 status)" = okay
+  test "$(fdtget -t s $c /soc/phy@88ed000 status)" = okay
+  test "$(fdtget -t s $c $d/displayport-controller@ae90000 status)" = okay
+  test "$(fdtget -t s $c $d/displayport-controller@ae98000 status)" = okay
+  ! fdtget $c $d/displayport-controller@ae98000 power-domains 2>/dev/null
+  test "$(fdtget -t s $c /usbsec-sbu-mux compatible)" = "pericom,pi3usb102 gpio-sbu-mux"
+  fdtget $c /pmic-glink/connector@1/ports/port@2/endpoint remote-endpoint >/dev/null
+  ! fdtget $c /soc/usb@a8f8800 qcom,select-utmi-as-pipe-clk 2>/dev/null
   # Existing trees contain no display node at all.
   ! fdtget $out/sc8180xp-dell-thermal.dtb /soc/clock-controller@af00000 status 2>/dev/null
 ''

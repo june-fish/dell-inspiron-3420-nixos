@@ -58,17 +58,20 @@ def disabled(text):
 
 
 mdss = node('mdss')
-for label in ('mdss_dp0', 'mdss_dp1', 'mdss_dsi0', 'mdss_dsi0_phy',
+# 'typec': keep the two DisplayPort controllers (Type-C alt mode) and their
+# DPU interfaces (INTF_0, INTF_4); DSI stays out.
+TYPEC = len(sys.argv) > 2 and sys.argv[2] == 'typec'
+for label in (() if TYPEC else ('mdss_dp0', 'mdss_dp1')) + ('mdss_dsi0', 'mdss_dsi0_phy',
               'mdss_dsi1', 'mdss_dsi1_phy'):
     mdss = drop(mdss, r'^\s*' + label + r':\s*[^\n{]+\{')
-for port in (0, 1, 2, 4):
+for port in ((1, 2) if TYPEC else (0, 1, 2, 4)):
     # Only the DPU has these port numbers once the DP/DSI nodes are gone
     # (mdss_edp has port@0 and port@1, so take the DPU's by endpoint label).
     start, end = span(mdss, r'^\s*port@%d\s*\{\s*reg = <%d>;\s*dpu_intf%d_out:' % (port, port, port))
     mdss = mdss[:start] + mdss[end:]
-assert 'qmpphy' not in mdss and 'dsi' not in mdss, 'unexpected reference left in mdss'
+assert (TYPEC or 'qmpphy' not in mdss) and 'dsi' not in mdss, 'unexpected reference left in mdss'
 assert 'status = "disabled"' in mdss.split('mdss_mdp:')[0], 'mdss is expected to be disabled upstream'
-assert mdss.count('dpu_intf') == 2 and 'dpu_intf5_out' in mdss
+assert mdss.count('dpu_intf') == (6 if TYPEC else 2) and 'dpu_intf5_out' in mdss
 
 print('// Generated from target kernel sc8180x.dtsi by display/generate-display-soc.py; do not edit.')
 print('/ {\nsoc {')
