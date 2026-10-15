@@ -927,6 +927,7 @@ pkgs.runCommand "dell-usb-test-dtb" {
   test "$(fdtget -t s $c /usbsec-sbu-mux compatible)" = "pericom,pi3usb102 gpio-sbu-mux"
   fdtget $c /pmic-glink/connector@1/ports/port@2/endpoint remote-endpoint >/dev/null
   ! fdtget $c /soc/usb@a8f8800 qcom,select-utmi-as-pipe-clk 2>/dev/null
+  fdtget -t s $c /soc/clock-controller@af00000 clock-names | grep -q dptx1_phy_pll_link_clk
   # Existing trees contain no display node at all.
   ! fdtget $out/sc8180xp-dell-thermal.dtb /soc/clock-controller@af00000 status 2>/dev/null
 ''
