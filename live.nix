@@ -135,6 +135,21 @@ in {
     extraUpFlags = [ "--ssh" "--hostname=dell3420" ];
   };
   networking.firewall.trustedInterfaces = [ "tailscale0" ];
+  # nixpkgs' autoconnect only sends the auth key when the backend state
+  # changes; if that first `tailscale up` fails (network not up yet, e.g. a
+  # slow DHCP on a new network) it waits in NeedsLogin until the start
+  # timeout and never retries, leaving only an interactive login. Wait for
+  # the network and keep retrying instead.
+  systemd.services.tailscaled-autoconnect = {
+    after = [ "network-online.target" "dell-tailscale-key.service" ];
+    wants = [ "network-online.target" ];
+    serviceConfig = {
+      Restart = "on-failure";
+      RestartSec = 15;
+      TimeoutStartSec = 120;
+    };
+    unitConfig.StartLimitIntervalSec = 0;
+  };
   # Tailscale SSH serves its own host keys (/var/lib/tailscale/ssh) but the
   # tailnet advertises the system ones (/etc/ssh), so `tailscale ssh` rejects
   # the server as "host key changed". Root is a tmpfs, so both are new every
