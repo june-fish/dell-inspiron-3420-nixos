@@ -52,7 +52,12 @@ in {
       echo b > /proc/sysrq-trigger
     '';
   };
-  boot.kernelParams = [ "sysrq_always_enabled=1" "dell.dt=stick" "cma=256M" "msm.kms_no_iommu=1" ];
+  # (cma, kms_no_iommu, sysrq come from dell-system.nix; it also sets
+  # dell.dt=ssd, which comes first, so `grep dell.dt=stick` still matches.)
+  boot.kernelParams = [ "dell.dt=stick" ];
+  # SSD-only parts of dell-system.nix.
+  services.btrfs.autoScrub.enable = lib.mkForce false;
+  services.tailscale.enable = lib.mkForce false;
 
   # Native display: msm drives the panel (kms_no_iommu, CMA scanout). The
   # display tree, not the ADSP one: this system's root is on the USB stick,
@@ -65,7 +70,7 @@ in {
 
   # Same idea after the hand-over: no default route after six minutes means
   # nobody can reach the machine, so go back to the live system.
-  systemd.services.dell-deadman = {
+  systemd.services.dell-stick-deadman = {
     description = "Reboot if the network never comes up";
     wantedBy = [ "multi-user.target" ];
     path = [ pkgs.iproute2 pkgs.coreutils ];

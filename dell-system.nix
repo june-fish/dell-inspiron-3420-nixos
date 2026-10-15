@@ -1,5 +1,14 @@
 # Installed NixOS for the Dell Inspiron 14 3420 (dual boot next to Windows).
 #
+# On the SSD since 2026-10-15 (see BOOT-RESULTS.md, "Installed on the SSD"):
+#   nvme0n1p9  1 GiB FAT32, label DELLBOOT, GPT type ESP: this file's GRUB
+#              (EFI/dell-linux), kernels, initrds, device trees
+#   nvme0n1p10 btrfs, label dell-nixos: subvolumes @ (/), @home, @var, @nix
+#              (compress=zstd, noatime)
+# Firmware boot order is USB first, then this GRUB ("NixOS (SSD)"), then
+# Windows: with the live stick plugged in, the stick boots; use
+# `efibootmgr --bootnext <NixOS entry>` (or pull the stick) to get here.
+#
 # Userland is native aarch64 from cache.nixos.org; only the kernel is the
 # cross-built one the live image uses (same derivation, built on the x86
 # host). Booting is done by a small GRUB on its own FAT partition, because
@@ -8,7 +17,10 @@
 { config, lib, pkgs, crossPkgs, customKernel, kernelSource, ... }:
 let
   usbDtbs = import ./usb-test { pkgs = crossPkgs; inherit kernelSource; };
-  dtbName = "sc8180xp-dell-thermal.dtb";
+  # Native display (msm DPU, kms_no_iommu + CMA scanout), ADSP (battery,
+  # charging) and Type-C (USB3, DisplayPort alt mode): the stick's default
+  # `display` entry. The root is on the NVMe, so the ADSP is no concern.
+  dtbName = "sc8180xp-dell-typec.dtb";
   grubEfi = pkgs.runCommand "dell-grub-efi" { nativeBuildInputs = [ pkgs.grub2_efi ]; } ''
     mkdir -p $out
     grub-mkimage \
@@ -56,7 +68,7 @@ let
       initrd /EFI/dell-linux/$i.initrd
     }")
     }
-    keep=(marker grubaa64.efi grub.cfg grubenv)
+    keep=(marker grubaa64.efi grub.cfg grubenv deadman)
     add current "$new"
     for g in $gens; do
       t=$(readlink -f /nix/var/nix/profiles/system-$g-link)
@@ -112,10 +124,21 @@ in {
     "usbcore.autosuspend=-1"
     "msm.separate_gpu_kms=1"
     "modprobe.blacklist=msm,qcom_q6v5_pas"
+    # Native display: msm scans out from CMA without the SMMU.
+    "cma=256M"
+    "msm.kms_no_iommu=1"
+    # A hang or panic must reset by itself (nobody may be at the machine).
+    "qcom_wdt.early_enable=1"
+    "watchdog.open_timeout=300"
+    "panic=10"
+    "sysrq_always_enabled=1"
+    "log_buf_len=8M"
+    # lets tools/dell-reboot.sh tell which system came up
+    "dell.dt=ssd"
   ];
   boot.initrd.includeDefaultModules = false;
   boot.initrd.availableKernelModules = [
-    "nvme" "phy_qcom_qmp_pcie" "ext4" "vfat" "nls_cp437" "nls_iso8859_1"
+    "nvme" "phy_qcom_qmp_pcie" "btrfs" "ext4" "vfat" "nls_cp437" "nls_iso8859_1"
     "i2c_qcom_geni" "i2c_hid_of" "hid_multitouch" "usb_storage" "uas" "sd_mod"
   ];
   boot.initrd.kernelModules = [ "phy_qcom_qmp_pcie" "nvme" ];
@@ -130,8 +153,22 @@ in {
     installHook = installHook;
   };
 
-  fileSystems."/" = { device = "/dev/disk/by-label/nixos"; fsType = "ext4"; };
-  fileSystems."/boot" = { device = "/dev/disk/by-label/DELLBOOT"; fsType = "vfat"; options = [ "umask=0077" ]; };
+  # (pcie_qcom is built into the kernel; the PHY and nvme are modules.)
+  fileSystems = let
+    sub = name: {
+      device = "/dev/disk/by-label/dell-nixos";
+      fsType = "btrfs";
+      options = [ "subvol=${name}" "compress=zstd" "noatime" ];
+    };
+  in {
+    "/" = sub "@";
+    "/home" = sub "@home";
+    "/var" = sub "@var" // { neededForBoot = true; };
+    "/nix" = sub "@nix" // { neededForBoot = true; };
+    "/boot" = { device = "/dev/disk/by-label/DELLBOOT"; fsType = "vfat"; options = [ "umask=0077" ]; };
+  };
+  services.btrfs.autoScrub = { enable = true; fileSystems = [ "/" ]; interval = "monthly"; };
+  services.fstrim.enable = true;
   zramSwap.enable = true;
   # The APSS watchdog (in the device tree since the thermal tree): systemd
   # feeds it, a hung system or a hung shutdown resets. Hardware maximum 32 s.
@@ -157,7 +194,7 @@ in {
       mkdir -p $out/lib/firmware
       cd $src
       shopt -u nullglob
-      for f in ath11k/QCA6390 qca/htbtfw20.tlv* qca/htnv20.bin* rtl_nic/rtl8156* qcom/a630_sqe.fw* qcom/a640_gmu.bin*; do
+      for f in ath11k/QCA6390 qca/htbtfw20.tlv* qca/htnv20.bin* qca/crbtfw* qca/crnv* rtl_nic/rtl8156* rtl_nic/rtl8153* qcom/a630_sqe.fw* qcom/a640_gmu.bin*; do
         [ -e "$f" ] || { echo "missing firmware: $f" >&2; exit 1; }
         cp -rL --parents "$f" $out/lib/firmware/
         chmod -R u+w $out/lib/firmware
@@ -167,36 +204,117 @@ in {
   ];
   hardware.graphics.enable = true;
 
-  # Same job as in the live image: the zap shader exists only in the Windows
-  # driver store. Runs before the display manager so GNOME finds the GPU.
+  # Same job as in the live image: the zap shader and the ADSP image exist
+  # only in the Windows driver store. Fetched from the Windows partition
+  # (read-only) at every boot; a copy is kept in /var/lib/dell-firmware (on
+  # the SSD, never in the repo or the Nix store) and used when Windows cannot
+  # be mounted (e.g. dirty after a resize, or a future Windows update moving
+  # things). Runs before the display manager so GNOME finds the GPU.
   systemd.services.dell-gpu-firmware = {
-    description = "Fetch the GPU zap shader from the Windows partition and load msm";
+    description = "Fetch the GPU and ADSP firmware (Windows partition, else the SSD copy) and load msm";
     wantedBy = [ "multi-user.target" ];
     before = [ "display-manager.service" ];
-    path = with pkgs; [ coreutils util-linux findutils kmod ];
+    path = with pkgs; [ coreutils util-linux findutils kmod diffutils ];
     serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
     script = ''
-      dev=$(lsblk -rno PATH,FSTYPE,LABEL | while read -r p t l; do
-        if [ "$t" = ntfs ] && [ "$l" = OS ]; then echo "$p"; break; fi; done) || true
-      if [ -z "$dev" ]; then echo "no Windows partition found"; exit 0; fi
-      mkdir -p /run/dell-win /run/dell-fw
-      mount -t ntfs3 -o ro "$dev" /run/dell-win
-      trap 'umount /run/dell-win 2>/dev/null || true' EXIT
-      zap=$(find /run/dell-win/Windows/System32/DriverStore/FileRepository -maxdepth 2 -ipath '*qcdx8180*' -name qcdxkmsuc8180.mbn | head -n 1)
-      if [ -z "$zap" ]; then echo "qcdxkmsuc8180.mbn not found"; exit 0; fi
+      st=/proc/device-tree/soc/gpu@2c00000/status
+      if [ ! -e "$st" ] || [ "$(tr -d '\0' < "$st")" != okay ]; then
+        echo "GPU not enabled in this device tree"; exit 0
+      fi
+      d=/run/dell-fw/qcom/sc8180x/DELL/3420
+      keep=/var/lib/dell-firmware
+      mkdir -p /run/dell-win
       cp -rL /run/current-system/firmware/. /run/dell-fw/
       chmod -R u+w /run/dell-fw
-      mkdir -p /run/dell-fw/qcom/sc8180x/DELL/3420
-      cp "$zap" /run/dell-fw/qcom/sc8180x/DELL/3420/qcdxkmsuc8180.mbn
-      # The ADSP (battery, charging, USB-C) is not started by firmware on this
-      # machine; Linux loads it. Its image is only in the Windows driver store.
-      adsp=$(find /run/dell-win/Windows/System32/DriverStore/FileRepository -maxdepth 2 -ipath '*qcsubsys_ext_adsp8180*' -name qcadsp8180.mbn | head -n 1)
-      if [ -n "$adsp" ]; then cp "$adsp" /run/dell-fw/qcom/sc8180x/DELL/3420/qcadsp8180.mbn; fi
-      umount /run/dell-win || true
+      mkdir -p "$d"
+      trap 'umount /run/dell-win 2>/dev/null || true' EXIT
+
+      dev=
+      for i in $(seq 1 30); do
+        dev=$(lsblk -rno PATH,FSTYPE,LABEL | while read -r p t l; do
+          if [ "$t" = ntfs ] && [ "$l" = OS ]; then echo "$p"; break; fi; done) || true
+        if [ -n "$dev" ]; then break; fi
+        sleep 1
+      done
+      if [ -n "$dev" ] && mount -t ntfs3 -o ro "$dev" /run/dell-win; then
+        repo=/run/dell-win/Windows/System32/DriverStore/FileRepository
+        zap=$(find $repo -maxdepth 2 -ipath '*qcdx8180*' -name qcdxkmsuc8180.mbn | head -n 1)
+        adsp=$(find $repo -maxdepth 2 -ipath '*qcsubsys_ext_adsp8180*' -name qcadsp8180.mbn | head -n 1)
+        if [ -n "$zap" ]; then cp "$zap" "$d/"; fi
+        if [ -n "$adsp" ]; then cp "$adsp" "$d/"; fi
+        umount /run/dell-win || true
+      else
+        echo "Windows partition not usable"
+      fi
+      install -d -m 700 "$keep"
+      for f in qcdxkmsuc8180.mbn qcadsp8180.mbn; do
+        if [ -e "$d/$f" ]; then
+          cmp -s "$d/$f" "$keep/$f" || install -m 600 "$d/$f" "$keep/$f"
+        elif [ -f "$keep/$f" ]; then
+          cp "$keep/$f" "$d/" && echo "$f from $keep"
+        fi
+      done
+      if [ ! -e "$d/qcdxkmsuc8180.mbn" ]; then echo "qcdxkmsuc8180.mbn not found"; exit 0; fi
       echo -n /run/dell-fw > /sys/module/firmware_class/parameters/path
       modprobe msm
       # Only does anything when the device tree enables remoteproc@17300000.
-      if [ -e /run/dell-fw/qcom/sc8180x/DELL/3420/qcadsp8180.mbn ]; then modprobe qcom_q6v5_pas || true; fi
+      if [ -e "$d/qcadsp8180.mbn" ]; then modprobe qcom_q6v5_pas || true; fi
+    '';
+  };
+
+  # Tailscale with Tailscale SSH (see TAILSCALE.md). State persists on the
+  # SSD; the auth key (reusable, ephemeral, tagged) lives in
+  # /var/lib/dell-tailscale/authkey, root-only, written once at install time
+  # from secrets/tailscale.yaml. If the ephemeral node is ever removed
+  # (offline too long), autoconnect logs in again with the same key.
+  services.tailscale = {
+    enable = true;
+    authKeyFile = "/var/lib/dell-tailscale/authkey";
+    extraUpFlags = [ "--ssh" "--hostname=dell3420" ];
+  };
+  networking.firewall.trustedInterfaces = [ "tailscale0" ];
+  systemd.services.tailscaled-autoconnect = {
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    serviceConfig = { Restart = "on-failure"; RestartSec = 15; TimeoutStartSec = 120; };
+    unitConfig.StartLimitIntervalSec = 0;
+  };
+  # Tailscale SSH must serve the same host keys the system's sshd has.
+  systemd.services.tailscaled = {
+    after = [ "sshd-keygen.service" ];
+    wants = [ "sshd-keygen.service" ];
+    preStart = lib.mkBefore ''
+      install -d -m 700 /var/lib/tailscale/ssh
+      for t in ed25519 ecdsa rsa; do
+        if [ -f /etc/ssh/ssh_host_''${t}_key ]; then
+          install -m 600 /etc/ssh/ssh_host_''${t}_key /var/lib/tailscale/ssh/ssh_host_''${t}_key
+        fi
+      done
+    '';
+  };
+
+  # Armed only while /boot/EFI/dell-linux/deadman exists (for unattended test
+  # boots): no default route after six minutes means nobody can reach the
+  # machine, so reset; with the stick plugged in, the firmware then boots it.
+  # Not armed in normal use, where an offline laptop is fine.
+  systemd.services.dell-deadman = {
+    description = "Reset an unreachable test boot";
+    wantedBy = [ "multi-user.target" ];
+    unitConfig.ConditionPathExists = "/boot/EFI/dell-linux/deadman";
+    path = [ pkgs.iproute2 pkgs.iputils pkgs.coreutils pkgs.gawk ];
+    serviceConfig.Type = "simple";
+    script = ''
+      ok() {
+        gw=$(ip route show default | awk '{print $3; exit}')
+        [ -n "$gw" ] && ping -c 2 -W 2 "$gw" >/dev/null 2>&1
+      }
+      sleep 360
+      ok && exit 0
+      sleep 60
+      ok && exit 0
+      echo "no network; resetting"
+      sync
+      echo b > /proc/sysrq-trigger
     '';
   };
 
@@ -233,5 +351,5 @@ in {
   users.users.root.openssh.authorizedKeys.keyFiles = [ ./ssh-authorized-keys ];
   security.sudo.wheelNeedsPassword = false;
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
-  environment.systemPackages = with pkgs; [ efibootmgr usbutils pciutils dtc git vim mesa-demos glmark2 ];
+  environment.systemPackages = with pkgs; [ efibootmgr usbutils pciutils dtc git vim mesa-demos glmark2 ntfs3g btrfs-progs compsize ];
 }

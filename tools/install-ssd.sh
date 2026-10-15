@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Install dell-system.nix onto the Dell's NVMe, next to Windows. Run from the
+# desktop, with the laptop booted from the live stick (any entry; the NVMe
+# must be unused). Stages, each re-checking its preconditions:
+#
+#   tools/install-ssd.sh format    FAT on p9 (DELLBOOT), btrfs on p10 with
+#                                  subvolumes @ @home @var @nix; refuses
+#                                  unless p9/p10 sit exactly where expected
+#                                  (p10 may hold nothing, or the old ZFS
+#                                  label: wipe it with WIPE_P10=1)
+#   tools/install-ssd.sh mount     mount everything at /mnt (after a reboot)
+#   tools/install-ssd.sh build     build the system into /mnt's Nix store
+#   tools/install-ssd.sh install   nixos-install, Tailscale key, firmware copy
+#   tools/install-ssd.sh efi       boot entry "NixOS (SSD)" after USB
+#   tools/install-ssd.sh umount    unmount /mnt (before a reboot)
+#   tools/install-ssd.sh deploy    with the SSD system running: build the
+#                                  current config into its store, make it
+#                                  the boot default (reboot to use it:
+#                                  tools/boot-ssd-once.sh, then
+#                                  tools/dell-reboot.sh ssd)
+#
+# Disk layout (512-byte sectors; p1-p8 are firmware/Windows, never touched):
+#   p7  Windows  804864    + 109051904 (52 GiB, after the shrink)
+#   p9  DELLBOOT 109856768 + 2097152   (1 GiB, ESP type)
+#   p10 nixos    111953920 + 385832960 (184 GiB, up to p8 WINRETOOLS)
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+REPO=$(dirname "$HERE")
+STAGE=${1:-}
+IP=${IP:-$("$HERE/dell-ip.sh")}
+[ -n "$IP" ] || { echo "Dell not found on the tailnet"; exit 1; }
+O=(-o ControlPath=none -o ControlMaster=no -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ServerAliveInterval=15 -o BatchMode=yes)
+r() { ssh "${O[@]}" "root@$IP" "$@"; }
+STORE="ssh-ng://root@$IP?remote-store=local?root=/mnt"
+export NIX_SSHOPTS="${O[*]}"
+FLAKE="path:$REPO"
+DISK=/dev/nvme0n1
+P9_START=109856768; P9_SIZE=2097152
+P10_START=111953920; P10_SIZE=385832960
+LINUX_T=0FC63DAF-8483-4772-8E79-3D69D8477DE4
+OPTS=compress=zstd,noatime
+echo "Dell at $IP, stage $STAGE"
+
+case "$STAGE" in
+format)
+	r "set -e
+	   [ \"\$(cat /sys/class/block/nvme0n1p9/start)\" = $P9_START ] && [ \"\$(cat /sys/class/block/nvme0n1p9/size)\" = $P9_SIZE ] || { echo 'p9 not where expected'; exit 1; }
+	   [ \"\$(cat /sys/class/block/nvme0n1p10/start)\" = $P10_START ] && [ \"\$(cat /sys/class/block/nvme0n1p10/size)\" = $P10_SIZE ] || { echo 'p10 not where expected'; exit 1; }
+	   grep -q nvme0n1 /proc/mounts && { echo 'something on the NVMe is mounted'; exit 1; } || true
+	   t=\$(blkid -p -o value -s TYPE /dev/nvme0n1p10 || true)
+	   if [ -n \"\$t\" ]; then
+	     if [ \"\$t\" = zfs_member ] && [ '${WIPE_P10:-}' = 1 ]; then
+	       wipefs -a /dev/nvme0n1p10
+	     else
+	       echo \"p10 holds a \$t filesystem; not touching it (WIPE_P10=1 wipes a ZFS label)\"; exit 1
+	     fi
+	   fi
+	   sfdisk --part-type $DISK 10 $LINUX_T
+	   sfdisk --part-label $DISK 10 dell-nixos
+	   partx -u $DISK || true; udevadm settle
+	   mkfs.vfat -F 32 -n DELLBOOT /dev/nvme0n1p9
+	   mkfs.btrfs -f -L dell-nixos /dev/nvme0n1p10
+	   udevadm settle
+	   mkdir -p /mnt; mount -t btrfs /dev/nvme0n1p10 /mnt
+	   for s in @ @home @var @nix; do btrfs subvolume create /mnt/\$s; done
+	   btrfs subvolume list /mnt
+	   umount /mnt
+	   sfdisk --dump $DISK"
+	"$0" mount
+	;;
+mount)
+	r "set -e
+	   dev=/dev/disk/by-label/dell-nixos
+	   mountpoint -q /mnt || mount -o subvol=@,$OPTS \$dev /mnt
+	   for s in home var nix; do mkdir -p /mnt/\$s; mountpoint -q /mnt/\$s || mount -o subvol=@\$s,$OPTS \$dev /mnt/\$s; done
+	   mkdir -p /mnt/boot /mnt/tmp; chmod 1777 /mnt/tmp
+	   mountpoint -q /mnt/boot || mount -o umask=0077 /dev/disk/by-label/DELLBOOT /mnt/boot
+	   df -h /mnt /mnt/nix /mnt/var /mnt/home /mnt/boot"
+	;;
+build|deploy)
+	if [ "$STAGE" = deploy ]; then
+		r "grep -q dell.dt=ssd /proc/cmdline" || { echo "not the SSD system"; exit 1; }
+		STORE="ssh-ng://root@$IP"
+	fi
+	# x86-built parts (kernel, its modules, device trees) are built here and
+	# copied; the rest builds or substitutes on the laptop, straight into
+	# /mnt's store. Which ones: every x86_64 derivation that an aarch64 one
+	# takes as input.
+	DRV=$(nix eval --raw "$FLAKE#nixosConfigurations.dell.config.system.build.toplevel.drvPath")
+	x86=$(nix derivation show -r "$DRV" | python3 -I -c '
+import json, sys
+d = json.load(sys.stdin)
+d = d.get("derivations", d)
+def key(i): return i if i.startswith("/nix/store/") else "/nix/store/" + i
+d = {key(k): v for k, v in d.items()}
+need = set()
+for k, v in d.items():
+    if v["system"] == "x86_64-linux": continue
+    drvs = v.get("inputs", {}).get("drvs") or v.get("inputDrvs", {})
+    for i, o in drvs.items():
+        i = key(i)
+        if d.get(i, {}).get("system") == "x86_64-linux":
+            outs = o["outputs"] if isinstance(o, dict) else o
+            need.add(i + "^" + ",".join(outs))
+print("\n".join(sorted(need)))')
+	echo "x86-built inputs:"; echo "$x86"
+	outs=$(nix build --no-link --print-out-paths $x86)
+	nix copy --no-check-sigs --to "$STORE" $outs
+	TOP=$(nix build --no-link --print-out-paths --eval-store auto --store "$STORE" \
+		--option substituters https://cache.nixos.org/ \
+		"$FLAKE#nixosConfigurations.dell.config.system.build.toplevel")
+	echo "$TOP" | tee "$REPO/logs/ssd-toplevel.txt"
+	if [ "$STAGE" = deploy ]; then
+		r "set -e; nix-env -p /nix/var/nix/profiles/system --set $TOP
+		   $TOP/bin/switch-to-configuration boot
+		   cat /boot/EFI/dell-linux/grub.cfg | grep -E 'menuentry|default'"
+	fi
+	;;
+install)
+	TOP=$(cat "$REPO/logs/ssd-toplevel.txt")
+	r "set -e; mountpoint -q /mnt/boot && mountpoint -q /mnt/nix || { echo 'run the mount stage'; exit 1; }
+	   test -e /mnt$TOP/init
+	   nixos-install --root /mnt --system $TOP --no-root-passwd --no-channel-copy
+	   ls -la /mnt/boot/EFI/dell-linux; cat /mnt/boot/EFI/dell-linux/grub.cfg"
+	# Tailscale auth key: decrypted here, piped straight to a root-only file
+	# on the SSD (never in the repo, the Nix store or the desktop's disk).
+	SOPS_AGE_KEY_FILE=${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt} \
+	nix shell nixpkgs#sops -c sops -d --extract '["tailscale_authkey"]' "$REPO/secrets/tailscale.yaml" |
+		r "umask 077; install -d -m 700 /mnt/var/lib/dell-tailscale; cat > /mnt/var/lib/dell-tailscale/authkey; test -s /mnt/var/lib/dell-tailscale/authkey && echo 'tailscale key in place'"
+	# GPU zap shader + ADSP image, for when Windows cannot be mounted.
+	r "set -e; d=/mnt/var/lib/dell-firmware; install -d -m 700 \$d
+	   mkdir -p /run/wfw; mount -t ntfs3 -o ro /dev/disk/by-label/OS /run/wfw
+	   repo=/run/wfw/Windows/System32/DriverStore/FileRepository
+	   cp \$(find \$repo -maxdepth 2 -ipath '*qcdx8180*' -name qcdxkmsuc8180.mbn | head -n1) \$d/
+	   cp \$(find \$repo -maxdepth 2 -ipath '*qcsubsys_ext_adsp8180*' -name qcadsp8180.mbn | head -n1) \$d/
+	   umount /run/wfw; chmod 600 \$d/*; ls -la \$d"
+	;;
+efi)
+	r "set -e
+	   efibootmgr | grep -q 'NixOS (SSD)' || efibootmgr -q -c -d $DISK -p 9 -L 'NixOS (SSD)' -l '\\EFI\\dell-linux\\grubaa64.efi'
+	   n=\$(efibootmgr | sed -n 's/^Boot\\([0-9A-F]*\\)\\* NixOS (SSD).*/\\1/p' | head -n1)
+	   efibootmgr -q -o 0000,\$n,0003
+	   efibootmgr"
+	;;
+umount)
+	r "set -e; sync; umount -R /mnt && echo unmounted"
+	;;
+*)
+	sed -n '2,/^set -euo/p' "$0" | sed '$d'; exit 2 ;;
+esac

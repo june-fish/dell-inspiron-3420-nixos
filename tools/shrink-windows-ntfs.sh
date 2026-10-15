@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Shrink the Windows NTFS filesystem on the Dell (nvme0n1p7) to 80 GiB, then
+# Shrink the Windows NTFS filesystem on the Dell (nvme0n1p7) to 52 GiB (size set in
+# windows-shrink/shrink-on-laptop.sh, P7_SIZE_NEW), then
 # shrink the partition to match. Run from the desktop:
 #
 #   tools/shrink-windows-ntfs.sh check    read-only checks and dry runs
@@ -40,9 +41,11 @@ commit)
 	r "NTFSRESIZE=$NR bash /root/shrink/shrink-on-laptop.sh check"
 	echo
 	echo "The check passed. The next step WRITES to the NVMe: it shrinks the"
-	echo "NTFS filesystem (moves ~6.5 GB of data and part of \$MFT), then the"
+	echo "NTFS filesystem (moves data and part of \$MFT), then the"
 	echo "partition. Stop every other agent/session that might reboot the laptop."
-	read -r -p "Type SHRINK to go ahead: " answer
+	# CONFIRM=SHRINK skips the prompt (for unattended runs; ssh above would
+	# swallow a piped answer).
+	if [ "${CONFIRM:-}" = SHRINK ]; then answer=SHRINK; else read -r -p "Type SHRINK to go ahead: " answer </dev/tty; fi
 	[ "$answer" = SHRINK ] || { echo "not confirmed, nothing written"; exit 1; }
 	unit=shrink-windows-$(date +%s)
 	r "rm -f /root/shrink/commit.log; touch /run/NO-REBOOT-ntfsresize-running
