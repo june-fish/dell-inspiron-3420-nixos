@@ -19,7 +19,9 @@
  * combo PHYs and the DP controllers. DP controllers: no rpmhpd domain and no
  * OPP table, as for eDP (sc8180xp-dell-display.dts).
  */
+#ifndef DELL_DISPLAY_BASE
 #define DELL_DISPLAY_BASE "adsp/sc8180xp-dell-adsp.dts"
+#endif
 #include "sc8180xp-dell-display.dts"
 #include <dt-bindings/phy/phy-qcom-qmp.h>
 

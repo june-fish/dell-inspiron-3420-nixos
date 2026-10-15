@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* Everything in one tree: the Type-C + native display tree
+ * (sc8180xp-dell-typec.dts) stacked on the audio tree instead of the plain
+ * ADSP tree, so one boot has the panel, the external monitor, USB3, the
+ * ADSP services and the WCD9340 codec with its SoundWire speaker master.
+ */
+#define DELL_DISPLAY_BASE "audio/sc8180xp-dell-audio.dts"
+#include "sc8180xp-dell-typec.dts"

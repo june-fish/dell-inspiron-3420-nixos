@@ -20,7 +20,9 @@ let
   # Native display (msm DPU, kms_no_iommu + CMA scanout), ADSP (battery,
   # charging) and Type-C (USB3, DisplayPort alt mode): the stick's default
   # `display` entry. The root is on the NVMe, so the ADSP is no concern.
-  dtbName = "sc8180xp-dell-typec.dtb";
+  # Everything in one tree: audio (WCD9340: headphones, mics) + ADSP +
+  # native display + Type-C (USB3, DP alt mode).
+  dtbName = "sc8180xp-dell-typec-audio.dtb";
   grubEfi = pkgs.runCommand "dell-grub-efi" { nativeBuildInputs = [ pkgs.grub2_efi ]; } ''
     mkdir -p $out
     grub-mkimage \

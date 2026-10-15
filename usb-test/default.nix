@@ -916,6 +916,31 @@ pkgs.runCommand "dell-usb-test-dtb" {
   fdtput -d $c /soc/pcie@1c18000 interconnects
   fdtput -d $c /soc/pcie@1c18000 interconnect-names
   fdtput -d $c /soc/pcie@1c18000 iommu-map
+  ${pkgs.buildPackages.gcc}/bin/${pkgs.stdenv.cc.targetPrefix}gcc -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
+    -I typec -I . -I ${./.} -I "$soc" -I ${kernelSource}/include \
+    ${./display}/sc8180xp-dell-typec-audio.dts > typec-audio.dts
+  c=$out/sc8180xp-dell-typec-audio.dtb
+  dtc -I dts -O dtb -o $c typec-audio.dts
+  for node in /interconnect-mc-virt /interconnect-camnoc-virt /interconnect-qup-virt \
+              /soc/interconnect@1500000 /soc/interconnect@1620000 /soc/interconnect@16e0000 \
+              /soc/interconnect@1700000 /soc/interconnect@1720000 /soc/interconnect@1740000 \
+              /soc/interconnect@9680000 /soc/rsc@18200000/bcm-voter \
+              /soc/iommu@15000000; do
+    fdtput -t s $c "$node" status disabled
+  done
+  fdtput -d $c /soc/clock-controller@100000 power-domains
+  for u in a4f8800 a6f8800 a8f8800; do
+    fdtput -d $c /soc/usb@$u interconnects
+    fdtput -d $c /soc/usb@$u interconnect-names
+  done
+  fdtput -d $c /soc/usb@a4f8800/usb@a400000 iommus
+  fdtput -d $c /soc/usb@a6f8800/usb@a600000 iommus
+  fdtput -d $c /soc/usb@a8f8800/usb@a800000 iommus
+  fdtput -d $c /soc/pcie@1c18000 interconnects
+  fdtput -d $c /soc/pcie@1c18000 interconnect-names
+  fdtput -d $c /soc/pcie@1c18000 iommu-map
+  test "$(fdtget -t s $out/sc8180xp-dell-typec-audio.dtb /soc/slim-ngd@171c0000/slim@1/codec@1,0 compatible)" = slim217,250
+  test "$(fdtget -t s $out/sc8180xp-dell-typec-audio.dtb /soc/phy@88ed000 status)" = okay
   cp typec/usb-soc.dtsi $out/usb-soc-typec.dtsi
   cp typec/display-soc.dtsi $out/display-soc-typec.dtsi
   test "$(fdtget -t s $c /soc/remoteproc@17300000 status)" = okay
