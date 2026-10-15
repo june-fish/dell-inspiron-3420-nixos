@@ -8,20 +8,20 @@ Updated 2026-10-13. Details and evidence for every line are in
 | Boot | Works | GRUB + device tree from USB; `acpi=off` |
 | CPUs, frequency scaling | Works | 8 cores, 0.3-1.77 / 0.83-3.15 GHz |
 | Temperatures, throttling | Works | tsens; passive trip 90 C; no power-off trip yet |
-| Display | Works natively (live `display` entry) | msm DPU + eDP on `sc8180xp-dell-display.dtb`, `msm.kms_no_iommu=1 cma=256M`, VBIF memtype fix in the kernel; fbcon and GPU (kmscube) on the panel. Other entries and the GNOME stick system still use simpledrm on the firmware framebuffer |
+| Display | Works natively, plus external monitors (default `display` entry) | msm DPU + eDP on `sc8180xp-dell-display.dtb`, `msm.kms_no_iommu=1 cma=256M`, VBIF memtype fix in the kernel; fbcon and GPU (kmscube) on the panel. External DisplayPort over USB-C (dock) works with two kernel fixes to pmic_glink_altmode for sc8180x. Other entries and the GNOME stick system still use simpledrm on the firmware framebuffer |
 | Backlight | Works | `/sys/class/backlight/backlight` |
 | GPU (Adreno 680) | Works | GNOME renders on it; zap shader fetched from Windows at boot |
 | Internal keyboard, touchpad | Works | I2C HID |
 | NVMe SSD | Works at 2 of 4 lanes | 664 MB/s; four-lane attempt failed |
 | Wi-Fi | Works | board file bundled |
 | USB-A, USB 2 on USB-C | Works | |
-| USB 3 speed, USB-C orientation | Not working | needs QMP PHY + Type-C plumbing |
+| USB 3 speed, USB-C orientation | Works (`typec` tree, default `display` entry) | QMP combo PHYs as orientation switches, PI3USB102 SBU muxes, pmic_glink connector graphs (same Type-C design as the Lenovo Flex 5G); stick at 5 Gb/s, dock hub at 10 Gb/s |
 | RTC | Works | offset from UEFI variable |
 | Battery, charging status | Works in the ADSP tree | Linux boots the ADSP itself |
-| USB-C port control (UCSI) | Ports register | but starting the ADSP powers off the USB-C port in use; needs a replug test by hand |
+| USB-C port control (UCSI) | Works | with the `typec` tree the stick no longer drops off when the ADSP starts |
 | Lid switch | Works | TLMM 121, low when closed (logind ignores it on purpose for now) |
 | Power key | Works | KEY_POWER on press/release; reboots still come back with its driver loaded |
-| Bluetooth | Not working | chip's BT core never answers; enable line alone is not enough |
+| Bluetooth | Not working | ACPI rails say a separate WCN3998 on uart13; with its LDOs, enable and RF clock it still never answers |
 | Audio | Headphones work; mics found | WCD9340 codec over SLIMbus; tone heard in earbuds. The two microphones (DMIC0/1) record noise, not yet checked with real sound. Speakers: amplifiers not found |
 | Camera | Not started | |
 | Watchdog | Works | hung test boots reset themselves; test boots without network reboot after ~4 min |

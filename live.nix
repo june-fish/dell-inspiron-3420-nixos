@@ -23,11 +23,13 @@ let
   # boot text back for filming.
   darkParams = "";
   testDtb = "sc8180xp-dell-adsp.dtb";
+  # Default boot (alternating with known-good): native display + ADSP +
+  # Type-C (USB3 on both ports, DisplayPort alt mode through the dock).
   # Native display: dispcc_sm8250 loads by itself and dell-gpu-firmware loads
   # msm (GPU + KMS, separate cards) with kms_no_iommu, so msm takes the panel
   # over from the firmware's framebuffer. Needs the VBIF memtype fix in the
   # kernel; without it the panel goes black (SSH is unaffected).
-  displayDtb = "sc8180xp-dell-adsp-display.dtb";
+  displayDtb = "sc8180xp-dell-typec.dtb";
   liveEntry = liveEntryBl "";
   # blacklist: extra modules (",name,...") to keep from loading by themselves.
   liveEntryBl = blacklist: id: title: dtb: extra: ''
@@ -57,7 +59,7 @@ let
       set default=known-good
       set rotate=0
     else
-      set default=test
+      set default=display
       set rotate=1
     fi
     save_env rotate
