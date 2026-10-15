@@ -280,7 +280,7 @@ in {
   };
 
   systemd.services.dell-gpu-firmware = {
-    description = "Fetch the GPU zap shader from the Windows partition and load msm";
+    description = "Fetch the GPU and ADSP firmware (Windows partition, else the stick) and load msm";
     wantedBy = [ "multi-user.target" ];
     path = with pkgs; [ coreutils util-linux findutils kmod ];
     serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
@@ -289,6 +289,16 @@ in {
       if [ ! -e "$st" ] || [ "$(tr -d '\0' < "$st")" != okay ]; then
         echo "GPU not enabled in this device tree"; exit 0
       fi
+      d=/run/dell-fw/qcom/sc8180x/DELL/3420
+      mkdir -p /run/dell-win /run/dell-stick
+      # Real copies: the top-level entries are symlinks into the store.
+      cp -rL /run/current-system/firmware/. /run/dell-fw/
+      chmod -R u+w /run/dell-fw
+      mkdir -p "$d"
+      trap 'umount /run/dell-win /run/dell-stick 2>/dev/null || true' EXIT
+
+      # 1. The Windows driver store (the zap shader, and the ADSP image: the
+      #    ADSP, i.e. battery, charging and USB-C, is started by Linux here).
       dev=
       for i in $(seq 1 30); do
         dev=$(lsblk -rno PATH,FSTYPE,LABEL | while read -r p t l; do
@@ -296,28 +306,37 @@ in {
         if [ -n "$dev" ]; then break; fi
         sleep 1
       done
-      if [ -z "$dev" ]; then echo "no Windows partition found"; exit 0; fi
-      mkdir -p /run/dell-win /run/dell-fw
-      mount -t ntfs3 -o ro "$dev" /run/dell-win
-      trap 'umount /run/dell-win 2>/dev/null || true' EXIT
-      zap=$(find /run/dell-win/Windows/System32/DriverStore/FileRepository -maxdepth 2 -ipath '*qcdx8180*' -name qcdxkmsuc8180.mbn | head -n 1)
-      if [ -z "$zap" ]; then echo "qcdxkmsuc8180.mbn not found"; exit 0; fi
-      # Real copies: the top-level entries are symlinks into the store.
-      cp -rL /run/current-system/firmware/. /run/dell-fw/
-      chmod -R u+w /run/dell-fw
-      mkdir -p /run/dell-fw/qcom/sc8180x/DELL/3420
-      cp "$zap" /run/dell-fw/qcom/sc8180x/DELL/3420/qcdxkmsuc8180.mbn
-      # The ADSP (battery, charging, USB-C) is not started by firmware on this
-      # machine; Linux loads it. Its image is only in the Windows driver store.
-      adsp=$(find /run/dell-win/Windows/System32/DriverStore/FileRepository -maxdepth 2 -ipath '*qcsubsys_ext_adsp8180*' -name qcadsp8180.mbn | head -n 1)
-      if [ -n "$adsp" ]; then cp "$adsp" /run/dell-fw/qcom/sc8180x/DELL/3420/qcadsp8180.mbn; fi
-      umount /run/dell-win || true
+      if [ -n "$dev" ] && mount -t ntfs3 -o ro "$dev" /run/dell-win; then
+        repo=/run/dell-win/Windows/System32/DriverStore/FileRepository
+        zap=$(find $repo -maxdepth 2 -ipath '*qcdx8180*' -name qcdxkmsuc8180.mbn | head -n 1)
+        adsp=$(find $repo -maxdepth 2 -ipath '*qcsubsys_ext_adsp8180*' -name qcadsp8180.mbn | head -n 1)
+        if [ -n "$zap" ]; then cp "$zap" "$d/"; fi
+        if [ -n "$adsp" ]; then cp "$adsp" "$d/"; fi
+        umount /run/dell-win || true
+      else
+        echo "Windows partition not usable"
+      fi
+
+      # 2. Fallback: copies on the boot stick (/dell-firmware, written by
+      #    tools/stick-install-firmware.sh; not in the repo). Must be read
+      #    before the ADSP starts: the stick drops off USB after that.
+      if [ ! -e "$d/qcdxkmsuc8180.mbn" ] || [ ! -e "$d/qcadsp8180.mbn" ]; then
+        if [ -b /dev/disk/by-label/DELLLIVE ] && mount -o ro -t vfat /dev/disk/by-label/DELLLIVE /run/dell-stick; then
+          for f in qcdxkmsuc8180.mbn qcadsp8180.mbn; do
+            if [ ! -e "$d/$f" ] && [ -f "/run/dell-stick/dell-firmware/$f" ]; then
+              cp "/run/dell-stick/dell-firmware/$f" "$d/" && echo "$f from the boot stick"
+            fi
+          done
+          umount /run/dell-stick || true
+        fi
+      fi
+      if [ ! -e "$d/qcdxkmsuc8180.mbn" ]; then echo "qcdxkmsuc8180.mbn not found"; exit 0; fi
       echo -n /run/dell-fw > /sys/module/firmware_class/parameters/path
       sync
       sleep 3
       modprobe msm
       # Only does anything when the device tree enables remoteproc@17300000.
-      if [ -e /run/dell-fw/qcom/sc8180x/DELL/3420/qcadsp8180.mbn ]; then modprobe qcom_q6v5_pas || true; fi
+      if [ -e "$d/qcadsp8180.mbn" ]; then modprobe qcom_q6v5_pas || true; fi
     '';
   };
 
