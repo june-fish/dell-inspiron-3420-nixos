@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* Test: CPU idle (core power-down) on top of the ADSP tree.
+ *
+ * Every live entry boots with cpuidle.off=1 and the base tree has no idle
+ * states, so the cores never power down when idle. This adds upstream's two
+ * CPU-level PSCI states (sc8180x.dtsi idle-states, values verbatim) as plain
+ * cpu-idle-states: PSCI stays in its default platform-coordinated mode.
+ * Deliberately NOT here: the per-CPU/cluster PSCI power domains and the
+ * cluster states (APSS off, AOSS sleep), which need apps_rsc as the cluster
+ * domain's consumer to flush RPMh votes first. No memory-mapped timer either:
+ * the states stop the local timer, so the kernel uses its hrtimer broadcast.
+ * Boot with cpuidle.off removed from the command line.
+ */
+#include "adsp/sc8180xp-dell-adsp.dts"
+
+/ {
+	cpus {
+		idle-states {
+			entry-method = "psci";
+
+			little_cpu_sleep_0: cpu-sleep-0-0 {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x40000004>;
+				entry-latency-us = <355>;
+				exit-latency-us = <909>;
+				min-residency-us = <3934>;
+				local-timer-stop;
+			};
+
+			big_cpu_sleep_0: cpu-sleep-1-0 {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x40000004>;
+				entry-latency-us = <2411>;
+				exit-latency-us = <1461>;
+				min-residency-us = <4488>;
+				local-timer-stop;
+			};
+		};
+	};
+};
+
+&cpu0 { cpu-idle-states = <&little_cpu_sleep_0>; };
+&cpu1 { cpu-idle-states = <&little_cpu_sleep_0>; };
+&cpu2 { cpu-idle-states = <&little_cpu_sleep_0>; };
+&cpu3 { cpu-idle-states = <&little_cpu_sleep_0>; };
+&cpu4 { cpu-idle-states = <&big_cpu_sleep_0>; };
+&cpu5 { cpu-idle-states = <&big_cpu_sleep_0>; };
+&cpu6 { cpu-idle-states = <&big_cpu_sleep_0>; };
+&cpu7 { cpu-idle-states = <&big_cpu_sleep_0>; };

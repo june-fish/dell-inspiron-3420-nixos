@@ -483,7 +483,7 @@ pkgs.runCommand "dell-usb-test-dtb" {
   # safe with pd_ignore_unused on the kernel command line and the local
   # rpmhpd patch (16100e532301). GCC's power-domains is still deleted, so the
   # ADSP is rpmhpd's only consumer.
-  for t in adsp-probe adsp; do
+  for t in adsp-probe adsp adsp-idle; do
     ${pkgs.buildPackages.gcc}/bin/${pkgs.stdenv.cc.targetPrefix}gcc -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
       -I . -I ${./.} -I "$soc" -I ${kernelSource}/include \
       ${./adsp}/sc8180xp-dell-$t.dts > $t.dts
@@ -511,6 +511,12 @@ pkgs.runCommand "dell-usb-test-dtb" {
     test "$(fdtget -t s $c /soc/mailbox@17c00000 status)" = okay
     test "$(fdtget -t s $c /soc/smmu-passthrough@15000000 compatible)" = linux,qcom-fw-smmu-passthrough
   done
+  # CPU idle test: the ADSP tree plus CPU-level idle states.
+  c=$out/sc8180xp-dell-adsp-idle.dtb
+  test "$(fdtget -t s $c /cpus/idle-states/cpu-sleep-0-0 compatible)" = arm,idle-state
+  fdtget $c /cpus/cpu@0 cpu-idle-states >/dev/null
+  fdtget $c /cpus/cpu@700 cpu-idle-states >/dev/null
+  ! fdtget $c /cpus/cpu@0 power-domains 2>/dev/null
   # The probe tree must not be able to start or vote for anything.
   c=$out/sc8180xp-dell-adsp-probe.dtb
   fdtput -t s $c /soc/rsc@18200000/power-controller status disabled
