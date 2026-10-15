@@ -21,9 +21,9 @@ Updated 2026-10-15. Details and evidence for every line are in
 | USB-C port control (UCSI) | Works | with the `typec` tree the stick no longer drops off when the ADSP starts |
 | Lid switch | Works | TLMM 121, low when closed (logind ignores it on purpose for now) |
 | Power key | Works | KEY_POWER on press/release; reboots still come back with its driver loaded |
-| Bluetooth | Not working | ACPI rails say a separate WCN3998 on uart13; with its LDOs, enable and RF clock it still never answers |
+| Bluetooth | Not working | QCA6390's BT half (Windows: Hastings UART driver) on uart13, BT_EN TLMM 170 (WLAN_EN is 169: never request it). Raising 170 at runtime leaves the chip's TX low; SMPS votes hang the boot |
 | Audio | Headphones work; mics found | WCD9340 codec over SLIMbus; tone heard in earbuds. The two microphones (DMIC0/1) record noise, not yet checked with real sound. UCM profile in `ucm/`: PipeWire on the SSD system shows a Headphones sink and an Internal Microphones source (both mics verified through pw-record). Speakers: amplifiers not found |
-| Camera | Not started | |
+| Camera | Works | USB UVC `0c45:6739` "Integrated_Webcam_FHD": 1080p30 MJPEG, YUYV up to 1080p5; PipeWire lists it (V4L2 and libcamera) |
 | Watchdog | Works | hung test boots reset themselves; test boots without network reboot after ~4 min |
 | Suspend | Not started | all sleep states are refused on purpose |
 | ZFS | Works (tested), not used | pinned OpenZFS commit, see `zfs-master.nix`; the SSD install uses btrfs |

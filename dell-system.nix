@@ -183,6 +183,24 @@ in {
   systemd.settings.Manager.RuntimeWatchdogSec = "20s";
   systemd.settings.Manager.RebootWatchdogSec = "30s";
 
+  # Battery power log: on a dock nothing measures power, so whenever the
+  # machine runs on battery record what it draws, with enough context
+  # (backlight, load, tree, kernel) to compare power experiments later.
+  systemd.services.dell-power-log = {
+    description = "Log battery discharge power";
+    wantedBy = [ "multi-user.target" ];
+    path = [ pkgs.coreutils pkgs.gnugrep ];
+    serviceConfig.Restart = "always";
+    script = ''
+      b=/sys/class/power_supply/qcom-battmgr-bat
+      dt=$(grep -o 'dell.dt=[^ ]*' /proc/cmdline || true)
+      while sleep 60; do
+        [ "$(cat $b/status 2>/dev/null)" = Discharging ] || continue
+        echo "$(date -Is) $dt kernel=$(uname -r) power_uW=$(cat $b/power_now) cap=$(cat $b/capacity)% bl=$(cat /sys/class/backlight/*/brightness 2>/dev/null | head -1) load=$(cut -d' ' -f1 /proc/loadavg)" >> /var/log/dell-power.log
+      done
+    '';
+  };
+
   # A boot that gets this far is good: tell GRUB not to fall back next time.
   systemd.services.dell-boot-ok = {
     description = "Mark this boot as good for the GRUB fallback";
