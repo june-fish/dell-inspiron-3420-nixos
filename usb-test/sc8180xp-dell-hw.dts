@@ -21,6 +21,8 @@
 			gpios = <&tlmm 121 GPIO_ACTIVE_LOW>;
 			linux,input-type = <EV_SW>;
 			linux,code = <SW_LID>;
+			/* opening the lid wakes the machine from s2idle */
+			wakeup-source;
 		};
 	};
 };

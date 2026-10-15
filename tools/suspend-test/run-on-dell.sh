@@ -6,6 +6,10 @@
 # keep_running_in_suspend), so a stage that hangs resets the machine within
 # ~20 s; the log on disk then ends at the stage that hung.
 log=/var/log/dell-suspend-test.log
+# Re-arm systemd's hardware watchdog with a fresh, longer budget right before
+# each sleep (setting the property pets it): with the default 20 s and pings
+# every 10 s, a normal 10-15 s test cycle could itself trip the watchdog.
+rearm(){ busctl set-property org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager RuntimeWatchdogUSec t $1; }
 say(){ echo "$(date -Is) $*" >> $log; [ -w /dev/pmsg0 ] && echo "suspend-test: $*" > /dev/pmsg0; sync; }
 p=/sys/module/qcom_wdt/parameters/keep_running_in_suspend
 [ -w $p ] || { say "no $p: kernel without the watchdog patch, refusing"; exit 1; }
@@ -17,15 +21,20 @@ echo 1 > /sys/power/pm_debug_messages 2>/dev/null
 echo N > /sys/module/printk/parameters/console_suspend
 echo 1 > /sys/power/pm_print_times
 echo 8 > /proc/sys/kernel/printk
-say "start: $(cat /sys/power/mem_sleep), kernel $(uname -r), wdt keep=$(cat $p)"
+kp=$(ls /sys/module/*/parameters/sleep_keep_on 2>/dev/null | head -1)
+[ -n "$kp" ] && echo "${KEEP:-}" > $kp
+say "start: genpd sleep_keep_on=${KEEP:-(device-less only)} ($kp), $(cat /sys/power/mem_sleep), kernel $(uname -r), wdt keep=$(cat $p)"
 stages=${*:-freezer devices platform s2idle}
 for stage in $stages; do
   [ $stage = s2idle ] && continue
   echo $stage > /sys/power/pm_test
   say "stage $stage: suspending"
   dmesg -C
+  rearm 30000000
   echo freeze > /sys/power/state; rc=$?
-  say "stage $stage: back rc=$rc"; dmesg >> $log; sync
+  rearm 20000000
+  say "stage $stage: back rc=$rc"; dmesg >> $log
+  grep -E "^[a-z]" /sys/kernel/debug/pm_genpd/pm_genpd_summary | head -24 >> $log; sync
 done
 echo none > /sys/power/pm_test
 case " $stages " in *" s2idle "*) n=3;; *) n=0;; esac
@@ -33,7 +42,9 @@ for i in $(seq 1 $n); do
   say "s2idle $i: rtcwake in 5 s"
   dmesg -C
   rtcwake -m no -s 5 >/dev/null
+  rearm 30000000
   echo freeze > /sys/power/state; rc=$?
+  rearm 20000000
   say "s2idle $i: back rc=$rc, wakeup count $(cat /sys/power/wakeup_count)"; dmesg >> $log
   cat /sys/kernel/debug/suspend_stats 2>/dev/null | head -12 >> $log; sync
 done

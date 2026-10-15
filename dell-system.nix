@@ -357,17 +357,42 @@ in {
   services.desktopManager.gnome.enable = true;
   networking.networkmanager.enable = true;
   services.openssh.enable = true;
-  services.logind.settings.Login.HandleLidSwitch = "ignore";
-  # Suspend is untested on this machine and nothing can wake it remotely.
-  # GNOME suspends an idle session after 15 minutes by default, which took
-  # the laptop off the network during the first GNOME test. Refuse every
-  # sleep state system-wide until suspend/resume has been brought up.
+  # Suspend: s2idle works when entered directly (BOOT-RESULTS.md "Suspend",
+  # three RTC-woken cycles), but the first `systemctl suspend` with the dock
+  # monitor active never came back (2026-10-15). Refused again until that is
+  # understood; the lid policy below is what to use once it is.
+  services.logind.settings.Login = {
+    HandleLidSwitch = "ignore";
+    HandleLidSwitchExternalPower = "ignore";
+    HandleLidSwitchDocked = "ignore";
+  };
   systemd.sleep.settings.Sleep = {
     AllowSuspend = "no";
+    SuspendState = "freeze";
     AllowHibernation = "no";
     AllowHybridSleep = "no";
     AllowSuspendThenHibernate = "no";
   };
+  # An active DisplayPort alt-mode link (dock monitor) hangs the SoC in the
+  # late/noirq suspend phase; with the connector forced off first, suspend
+  # and resume work. Force connected DP outputs off before sleeping and let
+  # them be detected again on resume.
+  powerManagement.powerDownCommands = ''
+    rm -f /run/dell-dp-forced
+    for c in /sys/class/drm/card*-DP-*; do
+      if [ "$(cat $c/status)" = connected ]; then
+        echo off > $c/status && echo $c >> /run/dell-dp-forced
+      fi
+    done
+    [ -e /run/dell-dp-forced ] && sleep 2
+    true
+  '';
+  powerManagement.resumeCommands = ''
+    if [ -e /run/dell-dp-forced ]; then
+      while read -r c; do echo detect > $c/status; done < /run/dell-dp-forced
+      rm -f /run/dell-dp-forced
+    fi
+  '';
   services.desktopManager.gnome.extraGSettingsOverrides = ''
     [org.gnome.settings-daemon.plugins.power]
     sleep-inactive-ac-type='nothing'
