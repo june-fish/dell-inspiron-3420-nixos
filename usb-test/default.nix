@@ -941,6 +941,9 @@ pkgs.runCommand "dell-usb-test-dtb" {
   fdtput -d $c /soc/pcie@1c18000 iommu-map
   test "$(fdtget -t s $out/sc8180xp-dell-typec-audio.dtb /soc/slim-ngd@171c0000/slim@1/codec@1,0 compatible)" = slim217,250
   test "$(fdtget -t s $out/sc8180xp-dell-typec-audio.dtb /soc/phy@88ed000 status)" = okay
+  # No speaker amplifiers in the everyday tree (they break playback).
+  ! fdtget -l $c /soc/slim-ngd@171c0000/slim@1/codec@1,0/soundwire@c85 2>/dev/null | grep -q speaker
+  fdtget -t s $c /sound/slim-dai-link/codec sound-dai >/dev/null
   cp typec/usb-soc.dtsi $out/usb-soc-typec.dtsi
   cp typec/display-soc.dtsi $out/display-soc-typec.dtsi
   test "$(fdtget -t s $c /soc/remoteproc@17300000 status)" = okay

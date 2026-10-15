@@ -22,7 +22,7 @@ Updated 2026-10-15. Details and evidence for every line are in
 | Lid switch | Works | TLMM 121, low when closed (logind ignores it on purpose for now) |
 | Power key | Works | KEY_POWER on press/release; reboots still come back with its driver loaded |
 | Bluetooth | Not working | ACPI rails say a separate WCN3998 on uart13; with its LDOs, enable and RF clock it still never answers |
-| Audio | Headphones work; mics found | WCD9340 codec over SLIMbus; tone heard in earbuds. The two microphones (DMIC0/1) record noise, not yet checked with real sound. UCM profile in `ucm/` (Headphones + Mic, HiFi verb) for PipeWire on the SSD system. Speakers: amplifiers not found |
+| Audio | Headphones work; mics found | WCD9340 codec over SLIMbus; tone heard in earbuds. The two microphones (DMIC0/1) record noise, not yet checked with real sound. UCM profile in `ucm/`: PipeWire on the SSD system shows a Headphones sink and an Internal Microphones source (both mics verified through pw-record). Speakers: amplifiers not found |
 | Camera | Not started | |
 | Watchdog | Works | hung test boots reset themselves; test boots without network reboot after ~4 min |
 | Suspend | Not started | all sleep states are refused on purpose |
