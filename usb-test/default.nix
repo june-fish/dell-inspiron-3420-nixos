@@ -483,7 +483,7 @@ pkgs.runCommand "dell-usb-test-dtb" {
   # safe with pd_ignore_unused on the kernel command line and the local
   # rpmhpd patch (16100e532301). GCC's power-domains is still deleted, so the
   # ADSP is rpmhpd's only consumer.
-  for t in adsp-probe adsp adsp-idle; do
+  for t in adsp-probe adsp adsp-idle adsp-cluster; do
     ${pkgs.buildPackages.gcc}/bin/${pkgs.stdenv.cc.targetPrefix}gcc -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
       -I . -I ${./.} -I "$soc" -I ${kernelSource}/include \
       ${./adsp}/sc8180xp-dell-$t.dts > $t.dts
@@ -517,6 +517,13 @@ pkgs.runCommand "dell-usb-test-dtb" {
   fdtget $c /cpus/cpu@0 cpu-idle-states >/dev/null
   fdtget $c /cpus/cpu@700 cpu-idle-states >/dev/null
   ! fdtget $c /cpus/cpu@0 power-domains 2>/dev/null
+  # Cluster idle test: PSCI power domains, cluster APSS-off state, apps_rsc
+  # in the cluster domain.
+  c=$out/sc8180xp-dell-adsp-cluster.dtb
+  fdtget $c /psci/power-domain-cpu-cluster0 domain-idle-states >/dev/null
+  fdtget $c /cpus/cpu@700 power-domains >/dev/null
+  fdtget $c /soc/rsc@18200000 power-domains >/dev/null
+  test "$(fdtget -t x $c /cpus/domain-idle-states/cluster-sleep-0 arm,psci-suspend-param)" = 41000044
   # The probe tree must not be able to start or vote for anything.
   c=$out/sc8180xp-dell-adsp-probe.dtb
   fdtput -t s $c /soc/rsc@18200000/power-controller status disabled
