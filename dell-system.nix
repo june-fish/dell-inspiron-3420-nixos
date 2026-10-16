@@ -329,6 +329,36 @@ in {
     serviceConfig = { Restart = "on-failure"; RestartSec = 15; TimeoutStartSec = 120; };
     unitConfig.StartLimitIntervalSec = 0;
   };
+  # The auth key makes this an ephemeral node, which the control plane
+  # deletes after a while offline (a night asleep). tailscaled does not
+  # notice and keeps reporting Running while unreachable. If this node has
+  # been offline for two checks in a row while the network works, register
+  # again with the stored key.
+  systemd.services.dell-tailscale-watchdog = {
+    description = "Re-register with Tailscale if the node was deleted";
+    after = [ "tailscaled.service" "network-online.target" ];
+    path = [ config.services.tailscale.package pkgs.jq pkgs.iputils pkgs.coreutils ];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      f=/run/dell-tailscale-offline
+      online=$(tailscale status --json 2>/dev/null | jq -r '.Self.Online // false')
+      if [ "$online" = true ] || ! ping -c 1 -W 3 1.1.1.1 >/dev/null 2>&1; then
+        rm -f $f; exit 0
+      fi
+      if [ -e $f ]; then
+        echo "node offline in the control plane twice in a row; registering again"
+        tailscale logout || true
+        tailscale up --auth-key=file:/var/lib/dell-tailscale/authkey --ssh --hostname=dell3420
+        rm -f $f
+      else
+        touch $f
+      fi
+    '';
+  };
+  systemd.timers.dell-tailscale-watchdog = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = { OnBootSec = "5min"; OnUnitActiveSec = "5min"; };
+  };
   # Tailscale SSH must serve the same host keys the system's sshd has.
   systemd.services.tailscaled = {
     after = [ "sshd-keygen.service" ];
