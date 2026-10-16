@@ -36,6 +36,14 @@ Idle CPU: systemd 260's udevd re-parsed all udev rules about once a second
 on NixOS (symlinked /etc/udev/rules.d), 87 % of a core; fixed with a real
 rules directory (activation step). The system now idles at about 8 % of one
 core instead of 110 %. eDP PSR enters self-refresh but blanks the panel: off.
+Idle wakeups (detached 10 s trace at the greeter): 190 -> 131 task
+wakeups/s after ath11k's monitor-ring timer backs off while idle (62 -> 5/s),
+qcom_battmgr rate-limits battery change events (ADSP glink 77 -> 35/s) and
+KFENCE sampling is off. Left: DPU vblank irq 60/s (always on by design),
+tailscaled ~27/s. Cluster idle: the firmware rejects cluster states in
+platform-coordinated PSCI mode (cpuidle `rejected`), and OSI mode with power
+domains hangs; the two core states are now in the installed tree with the
+TEO governor.
 
 About 3.3 W at the login screen with ASPM and USB runtime PM (from 4.4 W):
 ASPM -1.1 W, USB runtime PM -0.27 W (one idle port), display pipeline 0.7 W
