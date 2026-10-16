@@ -130,7 +130,10 @@ in {
     "pd_ignore_unused"
     "cpuidle.off=1"
     "acpi=off"
-    "pcie_aspm=off"
+    # ASPM stays off at boot (L1 once dropped the NVMe link 40 ms after its
+    # queues came up), but not compiled out of reach: per-link sysfs
+    # switches (link/l1_aspm) let single links be tried at runtime.
+    "pcie_aspm.policy=performance"
     "usbcore.autosuspend=-1"
     "msm.separate_gpu_kms=1"
     "modprobe.blacklist=msm,qcom_q6v5_pas"
@@ -204,6 +207,19 @@ in {
         echo "$(date -Is) $dt kernel=$(uname -r) power_uW=$(cat $b/power_now) cap=$(cat $b/capacity)% bl=$(cat /sys/class/backlight/*/brightness 2>/dev/null | head -1) load=$(cut -d' ' -f1 /proc/loadavg)" >> /var/log/dell-power.log
       done
     '';
+  };
+
+  # PCIe ASPM (L0s, L1, L1.1, L1.2) on both links once the system is up:
+  # switching the policy to "default" enables every state both ends
+  # support. Tested 2026-10-16 on the firmware-trained NVMe x4 link and the
+  # Wi-Fi link: a 5-minute verified random-I/O soak plus Wi-Fi downloads, no
+  # errors. Boot keeps "performance", so early boot is unchanged.
+  systemd.services.dell-aspm = {
+    description = "Enable PCIe ASPM on all links";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "multi-user.target" ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    script = "echo default > /sys/module/pcie_aspm/parameters/policy";
   };
 
   # A boot that gets this far is good: tell GRUB not to fall back next time.
