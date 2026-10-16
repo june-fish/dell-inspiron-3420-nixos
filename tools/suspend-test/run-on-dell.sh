@@ -25,6 +25,16 @@ kp=$(ls /sys/module/*/parameters/sleep_keep_on 2>/dev/null | head -1)
 [ -n "$kp" ] && echo "${KEEP:-}" > $kp
 say "start: genpd sleep_keep_on=${KEEP:-(device-less only)} ($kp), $(cat /sys/power/mem_sleep), kernel $(uname -r), wdt keep=$(cat $p)"
 stages=${*:-freezer devices platform s2idle}
+# DPOFF=1: force connected DP outputs off first (an active DP alt-mode link
+# hangs the noirq phase), detect them again at the end.
+forced=""
+if [ "${DPOFF:-}" = 1 ]; then
+  for c in /sys/class/drm/card*-DP-*; do
+    [ "$(cat $c/status)" = connected ] && echo off > $c/status && forced="$forced $c"
+  done
+  [ -n "$forced" ] && sleep 3
+  say "DP forced off:${forced:- none}"
+fi
 for stage in $stages; do
   [ $stage = s2idle ] && continue
   echo $stage > /sys/power/pm_test
@@ -46,7 +56,9 @@ for i in $(seq 1 $n); do
   echo freeze > /sys/power/state; rc=$?
   rearm 20000000
   say "s2idle $i: back rc=$rc, wakeup count $(cat /sys/power/wakeup_count)"; dmesg >> $log
-  cat /sys/kernel/debug/suspend_stats 2>/dev/null | head -12 >> $log; sync
+  cat /sys/kernel/debug/suspend_stats 2>/dev/null | head -12 >> $log
+  say "after s2idle $i: usb buses $(ls /sys/bus/usb/devices | grep -c "^usb"), dock superspeed: $(grep -l 5000\\\|10000 /sys/bus/usb/devices/*/speed 2>/dev/null | wc -l), phy errors $(dmesg | grep -c timed-out)"; sync
 done
+for c in $forced; do echo detect > $c/status; done
 echo N > $p
 say "done"
