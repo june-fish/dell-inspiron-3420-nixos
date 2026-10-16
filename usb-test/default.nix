@@ -971,6 +971,48 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
   cat >> ssd.dts <<DTS
 &{/soc/pcie@1c18000} { status = "disabled"; };
 &{/soc/phy@1c1c000} { status = "disabled"; };
+&{/soc/rsc@18200000/regulators-1} {
+	vreg_l6c_sd: ldo6 {
+		regulator-name = "vreg_l6c_sdc2_io";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <2960000>;
+		regulator-initial-mode = <3>;
+	};
+};
+&{/soc/rsc@18200000/regulators-2} {
+	vreg_l17e_sd: ldo17 {
+		regulator-name = "vreg_l17e_sdc2";
+		regulator-min-microvolt = <2960000>;
+		regulator-max-microvolt = <2960000>;
+		regulator-initial-mode = <3>;
+	};
+};
+&{/soc} {
+	/* microSD (ACPI SDC2, QCOM2466): node from sm8150.dtsi without the CX
+	 * power domain / OPP table. Rails from PEP0: L17E 2.96 V (card), L6C
+	 * 2.952/1.8 V (I/O). Card detect TLMM 96, active low. Stream 0x6a0 is
+	 * in a firmware bypass SMR. */
+	mmc@8804000 {
+		compatible = "qcom,sm8150-sdhci", "qcom,sdhci-msm-v5";
+		reg = <0x0 0x08804000 0x0 0x1000>;
+		interrupts-extended = <&{/interrupt-controller@17a00000} 0 204 4>,
+				      <&{/interrupt-controller@17a00000} 0 222 4>;
+		interrupt-names = "hc_irq", "pwr_irq";
+		clocks = <&{/soc/clock-controller@100000} 142>,
+			 <&{/soc/clock-controller@100000} 143>,
+			 <&{/soc/rsc@18200000/clock-controller} 0>;
+		clock-names = "iface", "core", "xo";
+		qcom,dll-config = <0x0007642c>;
+		qcom,ddr-config = <0x80040868>;
+		bus-width = <4>;
+		cd-gpios = <&{/soc/pinctrl@3100000} 96 1>;
+		vmmc-supply = <&vreg_l17e_sd>;
+		vqmmc-supply = <&vreg_l6c_sd>;
+		no-sdio;
+		no-mmc;
+		status = "okay";
+	};
+};
 / {
 	pcie-ecam@70000000 {
 		compatible = "snps,dw-pcie-ecam-rp";
@@ -995,5 +1037,6 @@ DTS
   dtc -q -I dts -O dtb -o $c ssd.dts
   test "$(fdtget -t s $c /pcie-ecam@70000000 compatible)" = snps,dw-pcie-ecam-rp
   test "$(fdtget -t s $c /soc/pcie@1c18000 status)" = disabled
+  test "$(fdtget -t s $c /soc/mmc@8804000 compatible)" = "qcom,sm8150-sdhci qcom,sdhci-msm-v5"
   fdtget -t x $c /pcie-ecam@70000000 interrupt-map | grep -q " 297 4 "
 ''
