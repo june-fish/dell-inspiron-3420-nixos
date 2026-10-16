@@ -143,10 +143,12 @@ in {
     # Native display: msm scans out from CMA without the SMMU.
     "cma=256M"
     "msm.kms_no_iommu=1"
-    # The LG LP140WFB panel advertises PSR1 (DPCD 0x70 = 0x01): let the DPU
-    # stop scanning out while the picture is static (display pipeline about
-    # 0.7 W measured). Off for the dock monitor, which has no PSR.
-    "msm.psr_enabled=1"
+    # eDP PSR: the LG LP140WFB panel advertises PSR1 (DPCD 0x70 = 0x01) and
+    # "msm.psr_enabled=1" does enter self-refresh (display pipeline about
+    # 0.7 W measured), but the panel then shows black with the backlight on,
+    # also right after a fresh GDM start (2026-10-16, camera-verified; DRM
+    # warns "driver disabled vblank in self-refresh"). Off until the DPU/panel
+    # PSR sequence is understood.
     # A hang or panic must reset by itself (nobody may be at the machine).
     "qcom_wdt.early_enable=1"
     "watchdog.open_timeout=300"
