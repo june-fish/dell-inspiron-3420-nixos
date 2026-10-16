@@ -128,7 +128,11 @@ in {
     "console=tty0"
     "clk_ignore_unused"
     "pd_ignore_unused"
-    "cpuidle.off=1"
+    # Core idle states are in the ssd tree (cluster states cannot be used:
+    # see usb-test/default.nix); teo picks the deeper state more often than
+    # menu did (menu left cpu0 in WFI ~10k times in 400 s when the core
+    # state would have fit).
+    "cpuidle.governor=teo"
     "acpi=off"
     # ASPM stays off at boot (L1 once dropped the NVMe link 40 ms after its
     # queues came up), but not compiled out of reach: per-link sysfs

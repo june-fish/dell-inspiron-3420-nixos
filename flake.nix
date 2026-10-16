@@ -135,6 +135,9 @@
                 # A device PM callback that stalls panics (with its backtrace) before
                 # the hardware watchdog resets; efi-pstore keeps the record.
                 DPM_WATCHDOG = yes;
+                # Timer-events-oriented cpuidle governor: menu left the cores in
+                # WFI thousands of times when the core state would have fit.
+                CPU_IDLE_GOV_TEO = yes;
                 DPM_WATCHDOG_TIMEOUT = freeform "8";
                 DPM_WATCHDOG_WARNING_TIMEOUT = freeform "4";
                 # The display clock controller parks the MDP clock on XO when it

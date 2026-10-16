@@ -1014,6 +1014,41 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
 	};
 };
 / {
+	cpus {
+		/* upstream's two core-level PSCI states (sc8180x.dtsi, verbatim), as
+		 * plain cpu-idle-states: platform-coordinated PSCI. The cluster
+		 * states are not here: in this mode the firmware rejects them
+		 * (cpuidle "rejected" counter), and OSI with power domains hangs. */
+		idle-states {
+			entry-method = "psci";
+			little_cpu_sleep_0: cpu-sleep-0-0 {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x40000004>;
+				entry-latency-us = <355>;
+				exit-latency-us = <909>;
+				min-residency-us = <3934>;
+				local-timer-stop;
+			};
+			big_cpu_sleep_0: cpu-sleep-1-0 {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x40000004>;
+				entry-latency-us = <2411>;
+				exit-latency-us = <1461>;
+				min-residency-us = <4488>;
+				local-timer-stop;
+			};
+		};
+	};
+};
+&{/cpus/cpu@0} { cpu-idle-states = <&little_cpu_sleep_0>; };
+&{/cpus/cpu@100} { cpu-idle-states = <&little_cpu_sleep_0>; };
+&{/cpus/cpu@200} { cpu-idle-states = <&little_cpu_sleep_0>; };
+&{/cpus/cpu@300} { cpu-idle-states = <&little_cpu_sleep_0>; };
+&{/cpus/cpu@400} { cpu-idle-states = <&big_cpu_sleep_0>; };
+&{/cpus/cpu@500} { cpu-idle-states = <&big_cpu_sleep_0>; };
+&{/cpus/cpu@600} { cpu-idle-states = <&big_cpu_sleep_0>; };
+&{/cpus/cpu@700} { cpu-idle-states = <&big_cpu_sleep_0>; };
+/ {
 	pcie-ecam@70000000 {
 		compatible = "snps,dw-pcie-ecam-rp";
 		device_type = "pci";
@@ -1037,6 +1072,7 @@ DTS
   dtc -q -I dts -O dtb -o $c ssd.dts
   test "$(fdtget -t s $c /pcie-ecam@70000000 compatible)" = snps,dw-pcie-ecam-rp
   test "$(fdtget -t s $c /soc/pcie@1c18000 status)" = disabled
+  fdtget $c /cpus/cpu@700 cpu-idle-states >/dev/null
   test "$(fdtget -t s $c /soc/mmc@8804000 compatible)" = "qcom,sm8150-sdhci qcom,sdhci-msm-v5"
   fdtget -t x $c /pcie-ecam@70000000 interrupt-map | grep -q " 297 4 "
 ''
