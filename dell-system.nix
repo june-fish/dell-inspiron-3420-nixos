@@ -354,6 +354,7 @@ in {
 
   services.xserver.enable = true;
   services.displayManager.gdm.enable = true;
+  programs.firefox.enable = true;
   services.desktopManager.gnome.enable = true;
   networking.networkmanager.enable = true;
   services.openssh.enable = true;
@@ -412,7 +413,10 @@ in {
       };
     };
   in {
-    user.databases = [ noIdleSuspend ];
+    user.databases = [ noIdleSuspend {
+      # GNOME hides "Log Out" when there is only one user account.
+      settings."org/gnome/shell".always-show-log-out = true;
+    } ];
     gdm.databases = [ noIdleSuspend ];
   };
   services.desktopManager.gnome.extraGSettingsOverrides = ''
