@@ -985,6 +985,10 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
 		interrupt-map-mask = <0x0 0x0 0x0 0x7>;
 		interrupt-map = <$imap>;
 		dma-coherent;
+		/* as upstream pcie2; used once the interconnect providers run */
+		interconnects = <&{/soc/interconnect@1700000} 13 0 &{/interconnect-mc-virt} 1 0>,
+				<&{/soc/interconnect@9680000} 0 0 &{/soc/interconnect@1500000} 15 0>;
+		interconnect-names = "pcie-mem", "cpu-pcie";
 	};
 };
 DTS
