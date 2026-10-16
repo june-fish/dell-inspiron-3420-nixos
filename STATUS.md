@@ -29,6 +29,14 @@ Updated 2026-10-15. Details and evidence for every line are in
 | ZFS | Works (tested), not used | pinned OpenZFS commit, see `zfs-master.nix`; the SSD install uses btrfs |
 | Install to SSD | Done (2026-10-15) | NixOS + GNOME on btrfs (p10: `@`, `@home`, `@var`, `@nix`), GRUB on DELLBOOT (p9), Windows shrunk to 52 GiB and still in the boot menu; see BOOT-RESULTS.md "Installed on the SSD" |
 
+## Power (on battery, idle, backlight 0)
+
+About 3.3 W at the login screen with ASPM and USB runtime PM (from 4.4 W):
+ASPM -1.1 W, USB runtime PM -0.27 W (one idle port), display pipeline 0.7 W
+when on, backlight up to 1.5 W, Wi-Fi about 0.25 W. Core idle states: no
+change. Interconnects: 8 of 10 providers work (NVMe needs the new ECAM vote);
+saving not yet measured. Unused clocks: dropping clk_ignore_unused hangs early.
+
 ## What is on the USB stick
 
 - Live image (runs from RAM). Entries: `known-good`, and `test` (ADSP tree:
