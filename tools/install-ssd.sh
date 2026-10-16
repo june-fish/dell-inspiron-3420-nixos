@@ -105,6 +105,23 @@ for k, v in d.items():
 print("\n".join(sorted(need)))')
 	echo "x86-built inputs:"; echo "$x86"
 	outs=$(nix build --no-link --print-out-paths $x86)
+	if [ "$STAGE" = deploy ]; then
+		# Large sources the remote build would also copy (the kernel source
+		# alone is 686 MB): send them and the x86 outputs resumably first.
+		big=$(nix derivation show -r "$DRV" | python3 -I -c '
+import json, subprocess, sys
+d = json.load(sys.stdin)
+d = d.get("derivations", d)
+srcs = set()
+for v in d.values():
+    for s in v.get("inputs", {}).get("srcs") or v.get("inputSrcs", []):
+        srcs.add(s if s.startswith("/nix/store/") else "/nix/store/" + s)
+for s in sorted(srcs):
+    out = subprocess.run(["nix", "path-info", "-s", s], capture_output=True, text=True).stdout.split()
+    if len(out) == 2 and int(out[1]) > 50_000_000:
+        print(s)')
+		IP=$IP "$HERE/push-paths.sh" $outs $big
+	fi
 	nix copy --no-check-sigs --to "$STORE" $outs
 	TOP=$(nix build --no-link --print-out-paths --eval-store auto --store "$STORE" \
 		--option substituters https://cache.nixos.org/ \

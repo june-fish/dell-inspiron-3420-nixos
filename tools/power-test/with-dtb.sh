@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# with-dtb.sh DTB LABEL : boot the SSD system once with DTB as current.dtb
+# (restored right after the boot), then measure idle battery power with the
+# backlight at 0 and Wi-Fi power save on (pmeasure.sh, 90 s). Run on battery.
+# A boot that hangs falls back through GRUB's pending flag to the previous
+# generation (good tree and kernel).
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+dtb=$1 label=$2
+O=(-o ControlPath=none -o ControlMaster=no -o ConnectTimeout=15 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o BatchMode=yes)
+ip=$(tools/dell-ip.sh)
+scp -q "${O[@]}" "$dtb" "root@$ip:/tmp/variant.dtb" || exit 1
+scp -q "${O[@]}" tools/power-test/pmeasure.sh "root@$ip:/root/pmeasure.sh" || exit 1
+ssh "${O[@]}" "root@$ip" 'set -e; cd /boot/EFI/dell-linux; cp current.dtb current-good.dtb; cp /tmp/variant.dtb current.dtb; sed -i "s/^pending=1$/pending=0/" grubenv; sync; echo "variant installed"' || exit 1
+tools/boot-ssd-once.sh "$ip" >/dev/null 2>&1
+tools/dell-reboot.sh ssd 900 >/dev/null || echo "reboot helper: no ssd node seen"
+ip=$(tools/dell-ip.sh)
+ssh "${O[@]}" "root@$ip" 'cd /boot/EFI/dell-linux && cp current-good.dtb current.dtb && sync && echo "restored current.dtb"'
+ssh "${O[@]}" "root@$ip" "
+  echo \"running: \$(grep -o 'init=[^ ]*' /proc/cmdline | cut -c22-31), variant tree: \$(cmp -s /sys/firmware/fdt /tmp/variant.dtb && echo yes || echo no)\"
+  timeout 150 systemctl is-system-running --wait >/dev/null; sleep 60
+  echo 0 > /sys/class/backlight/backlight/brightness
+  bash /root/pmeasure.sh 90 '$label'
+  echo 77 > /sys/class/backlight/backlight/brightness
+  dmesg | grep -i -E 'icc|interconnect|bcm|qcom_icc' | grep -i -E 'error|fail|timeout' | head -5"
