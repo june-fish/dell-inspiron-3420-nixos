@@ -355,6 +355,7 @@ in {
   services.xserver.enable = true;
   services.displayManager.gdm.enable = true;
   programs.firefox.enable = true;
+  time.timeZone = "America/Chicago";
   services.desktopManager.gnome.enable = true;
   networking.networkmanager.enable = true;
   services.openssh.enable = true;
