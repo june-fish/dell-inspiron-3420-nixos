@@ -393,6 +393,28 @@ in {
       rm -f /run/dell-dp-forced
     fi
   '';
+  # GTK 4 draws with Vulkan by default, i.e. Mesa's turnip on the Adreno 680,
+  # which faults (CCU read translation faults) and garbles GNOME Web,
+  # Settings and other GTK 4 apps. Its GL renderer on freedreno is clean.
+  environment.sessionVariables.GSK_RENDERER = "ngl";
+  # The gsettings overrides below never reached the session (gsd-power still
+  # saw 'suspend' after 900 s and warned about suspending), so set the same
+  # through the system dconf database, which GNOME always reads, for the user
+  # session and for GDM's greeter (which has its own idle timer).
+  programs.dconf.profiles = let
+    noIdleSuspend = {
+      settings = {
+        "org/gnome/settings-daemon/plugins/power" = {
+          sleep-inactive-ac-type = "nothing";
+          sleep-inactive-battery-type = "nothing";
+          power-button-action = "interactive";
+        };
+      };
+    };
+  in {
+    user.databases = [ noIdleSuspend ];
+    gdm.databases = [ noIdleSuspend ];
+  };
   services.desktopManager.gnome.extraGSettingsOverrides = ''
     [org.gnome.settings-daemon.plugins.power]
     sleep-inactive-ac-type='nothing'
