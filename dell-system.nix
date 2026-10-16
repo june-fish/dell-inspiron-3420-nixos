@@ -222,6 +222,24 @@ in {
     script = "echo default > /sys/module/pcie_aspm/parameters/policy";
   };
 
+  # Night-time boots (22:00-09:00): keep the panel dark while GDM and the
+  # session settle, so unattended test reboots light up the panel
+  # as little as possible. Touching the brightness later still works.
+  systemd.services.dell-quiet-hours = {
+    description = "Keep the backlight off after night-time boots";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "display-manager.service" ];
+    serviceConfig.Type = "simple";
+    script = ''
+      h=$(date +%H)
+      [ "$h" -ge 22 ] || [ "$h" -lt 9 ] || exit 0
+      for i in $(seq 1 120); do
+        for b in /sys/class/backlight/*; do echo 0 > $b/brightness; done
+        sleep 1
+      done
+    '';
+  };
+
   # A boot that gets this far is good: tell GRUB not to fall back next time.
   systemd.services.dell-boot-ok = {
     description = "Mark this boot as good for the GRUB fallback";
