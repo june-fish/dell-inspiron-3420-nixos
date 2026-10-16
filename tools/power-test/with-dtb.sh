@@ -22,7 +22,9 @@ ssh "${O[@]}" "root@$ip" 'cd /boot/EFI/dell-linux && cp current-good.dtb current
 ssh "${O[@]}" "root@$ip" "
   echo \"running: \$(grep -o 'init=[^ ]*' /proc/cmdline | cut -c22-31), variant tree: \$(cmp -s /sys/firmware/fdt /tmp/variant.dtb && echo yes || echo no), cpuidle: \$(cat /sys/devices/system/cpu/cpuidle/current_driver 2>/dev/null || echo none)\"
   timeout 150 systemctl is-system-running --wait >/dev/null; sleep 60
+  bl0=\$(cat /sys/class/backlight/backlight/brightness)
   echo 0 > /sys/class/backlight/backlight/brightness
   bash /root/pmeasure.sh 90 '$label'
-  echo 77 > /sys/class/backlight/backlight/brightness
+  echo \$bl0 > /sys/class/backlight/backlight/brightness
+  echo \"icc providers bound: \$(ls /sys/bus/platform/drivers/ | grep -c -i -E 'qnoc|icc|interconnect') bcm: \$(ls /sys/bus/platform/devices | grep -c bcm)\"
   dmesg | grep -i -E 'icc|interconnect|bcm|qcom_icc' | grep -i -E 'error|fail|timeout' | head -5"
