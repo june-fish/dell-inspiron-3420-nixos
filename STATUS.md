@@ -26,11 +26,16 @@ Updated 2026-10-15. Details and evidence for every line are in
 | Audio | Headphones work; mics found | WCD9340 codec over SLIMbus; tone heard in earbuds. The two microphones (DMIC0/1) record noise, not yet checked with real sound. UCM profile in `ucm/`: PipeWire on the SSD system shows a Headphones sink and an Internal Microphones source (both mics verified through pw-record). Speakers: amplifiers not found |
 | Camera | Works | USB UVC `0c45:6739` "Integrated_Webcam_FHD": 1080p30 MJPEG, YUYV up to 1080p5; PipeWire lists it (V4L2 and libcamera) |
 | Watchdog | Works | hung test boots reset themselves; test boots without network reboot after ~4 min |
-| Suspend | Works undocked: lid close (on battery) or the menu suspends, lid open, power key or RTC wakes; about 1.2 s to resume | Docked is still broken (dock port combo PHY: an active DP link hangs late/noirq, USB does not come back), so the lid is ignored on external power or docked |
+| Suspend | Works undocked (s2idle, lid/power key/RTC wake, `systemctl suspend`); docked: USB on the dock port now survives resume (kernel combo-PHY fix), but entering s2idle docked still hangs now and then, so suspend stays refused in the config | Lid policy ready in `dell-system.nix` (suspend on battery only) |
 | ZFS | Works (tested), not used | pinned OpenZFS commit, see `zfs-master.nix`; the SSD install uses btrfs |
 | Install to SSD | Done (2026-10-15) | NixOS + GNOME on btrfs (p10: `@`, `@home`, `@var`, `@nix`), GRUB on DELLBOOT (p9), Windows shrunk to 52 GiB and still in the boot menu; see BOOT-RESULTS.md "Installed on the SSD" |
 
 ## Power (on battery, idle, backlight 0)
+
+Idle CPU: systemd 260's udevd re-parsed all udev rules about once a second
+on NixOS (symlinked /etc/udev/rules.d), 87 % of a core; fixed with a real
+rules directory (activation step). The system now idles at about 8 % of one
+core instead of 110 %. eDP PSR enters self-refresh but blanks the panel: off.
 
 About 3.3 W at the login screen with ASPM and USB runtime PM (from 4.4 W):
 ASPM -1.1 W, USB runtime PM -0.27 W (one idle port), display pipeline 0.7 W
