@@ -382,12 +382,15 @@ in {
   # reachable over the network while it charges. GNOME's idle suspend stays
   # off (dconf below).
   services.logind.settings.Login = {
-    HandleLidSwitch = "suspend";
+    # Back to "suspend" once the laptop is used normally again; while it is
+    # a remote test machine (unattended overnight) nothing may put it to
+    # sleep: it then drops off Tailscale until someone wakes it.
+    HandleLidSwitch = "ignore";
     HandleLidSwitchExternalPower = "ignore";
     HandleLidSwitchDocked = "ignore";
   };
   systemd.sleep.settings.Sleep = {
-    AllowSuspend = "yes";
+    AllowSuspend = "no";
     SuspendState = "freeze";
     AllowHibernation = "no";
     AllowHybridSleep = "no";
