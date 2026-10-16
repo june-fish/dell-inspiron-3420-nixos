@@ -19,13 +19,13 @@ Updated 2026-10-15. Details and evidence for every line are in
 | RTC | Works | offset from UEFI variable |
 | Battery, charging status | Works in the ADSP tree | Linux boots the ADSP itself |
 | USB-C port control (UCSI) | Works | with the `typec` tree the stick no longer drops off when the ADSP starts |
-| Lid switch | Pin works; interrupt fixed in the kernel (PDC dual-edge errata), retest pending | TLMM 121 (PDC pin 89), low when closed; wakeup-source set |
+| Lid switch | Works | TLMM 121 (PDC pin 89); needed the PDC dual-edge errata in pinctrl-sc8180x; wakes from s2idle |
 | Power key | Works | KEY_POWER on press/release; reboots still come back with its driver loaded |
 | Bluetooth | Not working | QCA6390's BT half (Windows: Hastings UART driver) on uart13, BT_EN TLMM 170 (WLAN_EN is 169: never request it). Raising 170 at runtime leaves the chip's TX low; SMPS votes hang the boot |
 | Audio | Headphones work; mics found | WCD9340 codec over SLIMbus; tone heard in earbuds. The two microphones (DMIC0/1) record noise, not yet checked with real sound. UCM profile in `ucm/`: PipeWire on the SSD system shows a Headphones sink and an Internal Microphones source (both mics verified through pw-record). Speakers: amplifiers not found |
 | Camera | Works | USB UVC `0c45:6739` "Integrated_Webcam_FHD": 1080p30 MJPEG, YUYV up to 1080p5; PipeWire lists it (V4L2 and libcamera) |
 | Watchdog | Works | hung test boots reset themselves; test boots without network reboot after ~4 min |
-| Suspend | Works undocked (s2idle, RTC and power key wake; `systemctl suspend` too); refused in the config for now | Docked: an active DP alt-mode link hangs late/noirq and the dock port PHY fails USB init on resume. Lid interrupt needed the PDC dual-edge errata (kernel fix, being tested) |
+| Suspend | Works undocked: lid close (on battery) or the menu suspends, lid open, power key or RTC wakes; about 1.2 s to resume | Docked is still broken (dock port combo PHY: an active DP link hangs late/noirq, USB does not come back), so the lid is ignored on external power or docked |
 | ZFS | Works (tested), not used | pinned OpenZFS commit, see `zfs-master.nix`; the SSD install uses btrfs |
 | Install to SSD | Done (2026-10-15) | NixOS + GNOME on btrfs (p10: `@`, `@home`, `@var`, `@nix`), GRUB on DELLBOOT (p9), Windows shrunk to 52 GiB and still in the boot menu; see BOOT-RESULTS.md "Installed on the SSD" |
 
