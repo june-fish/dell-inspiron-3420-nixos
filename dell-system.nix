@@ -143,6 +143,10 @@ in {
     # Native display: msm scans out from CMA without the SMMU.
     "cma=256M"
     "msm.kms_no_iommu=1"
+    # The LG LP140WFB panel advertises PSR1 (DPCD 0x70 = 0x01): let the DPU
+    # stop scanning out while the picture is static (display pipeline about
+    # 0.7 W measured). Off for the dock monitor, which has no PSR.
+    "msm.psr_enabled=1"
     # A hang or panic must reset by itself (nobody may be at the machine).
     "qcom_wdt.early_enable=1"
     "watchdog.open_timeout=300"
