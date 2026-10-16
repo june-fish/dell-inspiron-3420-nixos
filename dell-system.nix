@@ -134,7 +134,10 @@ in {
     # queues came up), but not compiled out of reach: per-link sysfs
     # switches (link/l1_aspm) let single links be tried at runtime.
     "pcie_aspm.policy=performance"
-    "usbcore.autosuspend=-1"
+    # USB devices may autosuspend after 2 s; with dell-usb-runtime-pm the
+    # controllers and PHYs of idle ports then power down too (-0.27 W measured
+    # with one empty port; a suspended port wakes on hotplug).
+    "usbcore.autosuspend=2"
     "msm.separate_gpu_kms=1"
     "modprobe.blacklist=msm,qcom_q6v5_pas"
     # Native display: msm scans out from CMA without the SMMU.
@@ -205,6 +208,25 @@ in {
       while sleep 60; do
         [ "$(cat $b/status 2>/dev/null)" = Discharging ] || continue
         echo "$(date -Is) $dt kernel=$(uname -r) power_uW=$(cat $b/power_now) cap=$(cat $b/capacity)% bl=$(cat /sys/class/backlight/*/brightness 2>/dev/null | head -1) load=$(cut -d' ' -f1 /proc/loadavg)" >> /var/log/dell-power.log
+      done
+    '';
+  };
+
+  # Runtime PM for the USB controllers (dwc3 + its qcom glue + xHCI) and
+  # their PHYs; the kernel leaves these at "on". Measured 2026-10-16 on
+  # battery: 3.66 -> 3.37 W with only the empty dock port suspended. Plugging
+  # the dock into a suspended port woke it and enumerated everything.
+  systemd.services.dell-usb-runtime-pm = {
+    description = "Allow runtime suspend of the USB controllers and PHYs";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "multi-user.target" ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    script = ''
+      for d in /sys/bus/platform/devices/*; do
+        case "$(basename "$(readlink -f $d/driver 2>/dev/null)")" in
+          dwc3|dwc3-qcom-legacy|dwc3-qcom|xhci-hcd|qcom-qmp-combo-phy|qcom-snps-hs-femto-v2-phy)
+            echo auto > $d/power/control ;;
+        esac
       done
     '';
   };
