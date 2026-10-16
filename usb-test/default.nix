@@ -11,7 +11,10 @@ pkgs.runCommand "dell-usb-test-dtb" {
     ${./sc8180xp-dell-usb.dts} > usb-test.dts
   dtc -I dts -O dtb -o $out/sc8180xp-dell-usb.dtb usb-test.dts
   # Keep generated sources for reviewing exactly what this kernel supplies.
-  cp usb-test.dts usb-soc.dtsi dell-smmu-irqs.dtsi $out/
+  # without cpp's line markers: they name the kernel source's store path,
+# which would make the whole source a runtime dependency of the trees
+sed '/^# [0-9]/d' usb-test.dts > $out/usb-test.dts
+cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
   python3 ${./check-dtb.py} $out/sc8180xp-dell-usb.dtb ${./IORT.dat}
   # A/B diagnostic: same clock/power/interconnect/SMMU/PHY tree, but do not
   # probe the DWC3 wrapper or its xHCI child. Never modify the full test DTB.
