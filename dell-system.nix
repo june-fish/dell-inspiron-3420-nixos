@@ -268,6 +268,21 @@ in {
     '';
   };
 
+  # systemd 260's udevd decides whether its rules changed by comparing stat
+  # records keyed by path, but the check keys them by the resolved path (the
+  # store) and the loader by the path it opened (/etc/udev/rules.d/...). With
+  # NixOS's symlinked rules.d the two never match, so udevd re-parsed every
+  # rules file about once a second: 87 % of a core at an idle login screen
+  # (BOOT-RESULTS.md, 2026-10-16). A real directory of copies makes the two
+  # paths identical. setup-etc only warns about the directory afterwards.
+  system.activationScripts.udev-rules-realdir = lib.stringAfter [ "etc" ] ''
+    if [ -d /etc/static/udev/rules.d ]; then
+      rm -rf /etc/udev/rules.d
+      mkdir -p /etc/udev/rules.d
+      cp -L /etc/static/udev/rules.d/* /etc/udev/rules.d/
+    fi
+  '';
+
   # A boot that gets this far is good: tell GRUB not to fall back next time.
   systemd.services.dell-boot-ok = {
     description = "Mark this boot as good for the GRUB fallback";
