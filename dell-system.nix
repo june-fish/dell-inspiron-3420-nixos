@@ -158,6 +158,9 @@ in {
     "pstore.backend=efi_pstore"
     "sysrq_always_enabled=1"
     "log_buf_len=8M"
+    # KFENCE toggles its allocation gate on a timer (9 wakeups/s at idle);
+    # a debugging aid this machine does not need.
+    "kfence.sample_interval=0"
     # lets tools/dell-reboot.sh tell which system came up
     "dell.dt=ssd"
   ];
