@@ -201,14 +201,12 @@
 					qcom,mbhc-buttons-vthreshold-microvolt = <75000 150000 237000 500000 500000 500000 500000 500000>;
 					qcom,mbhc-headset-vthreshold-microvolt = <1700000>;
 					qcom,mbhc-headphone-vthreshold-microvolt = <50000>;
-					/* No jack detection: the codec's mechanical detect input
-					 * (HPHL switch) reads a constant level with and without a
-					 * plug (RESULT_3 bit 4 static, no mech interrupt ever;
-					 * flipping the plug-type bit only inverts the reading, so
-					 * normally-closed would report a phantom plug at boot).
-					 * No TLMM/PMIC GPIO changes with the plug either
-					 * (/sys/kernel/debug/gpio diff, 2026-10-18). Headphones and
-					 * headset mic are selected by hand in UCM.
+					/* Jack detection works with the default (normally open)
+					 * switch type once the MBHC ADC registers are volatile
+					 * (kernel da613a048d4f): unplug/replug fire the mech
+					 * interrupt, 32 ohm stereo plug measured (2026-10-18).
+					 * An earlier "static detect line" reading came from a
+					 * half-seated plug; normally-closed is wrong here.
 					 *
 					 * MBHC's one GPIO in the DSDT (OutputOnly, PullUp,
 					 * INITIALVALUE 0 in qcauddev8180.inf) is the ground/mic
