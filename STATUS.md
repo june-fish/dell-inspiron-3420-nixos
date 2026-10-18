@@ -45,7 +45,10 @@ platform-coordinated PSCI mode (cpuidle `rejected`), and OSI mode with power
 domains hangs; the two core states are now in the installed tree with the
 TEO governor.
 
-About 3.3 W at the login screen with ASPM and USB runtime PM (from 4.4 W):
+About 3.2 W at the login screen (from 4.4-4.7 W on 2026-10-15): ASPM -1.1 W,
+interconnect providers -0.4 W (on by default since 2026-10-17), USB runtime
+PM -0.27 W, udevd loop fixed. Core idle states: no measurable change.
+Older breakdown:
 ASPM -1.1 W, USB runtime PM -0.27 W (one idle port), display pipeline 0.7 W
 when on, backlight up to 1.5 W, Wi-Fi about 0.25 W. Core idle states: no
 change. Interconnects: 8 of 10 providers work (NVMe needs the new ECAM vote);
