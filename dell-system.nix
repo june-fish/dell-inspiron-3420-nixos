@@ -297,8 +297,20 @@ in {
     after = [ "multi-user.target" ];
     path = [ pkgs.grub2_efi ];
     serviceConfig.Type = "oneshot";
+    path = [ pkgs.iproute2 pkgs.coreutils ];
     script = ''
       sleep 60
+      # A test boot (deadman marker present) only counts as good once it is
+      # reachable: a tree that boots to the login screen without any network
+      # device must not clear the fallback, or the next boot repeats it (the
+      # OSI cluster-idle tree did that on 2026-10-16 and needed a hand).
+      if [ -e /boot/EFI/dell-linux/deadman ]; then
+        for i in $(seq 1 24); do
+          ip route show default | grep -q . && break
+          sleep 10
+        done
+        ip route show default | grep -q . || { echo "test boot without network: leaving the fallback armed"; exit 0; }
+      fi
       grub-editenv /boot/EFI/dell-linux/grubenv set pending=0
     '';
   };
