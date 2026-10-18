@@ -209,6 +209,11 @@
 					 * not determined (ground detection is off in mainline).
 					 */
 					qcom,hphl-jack-type-normally-closed;
+					/* MBHC's one GPIO in the DSDT (OutputOnly, PullUp,
+					 * INITIALVALUE 0 in qcauddev8180.inf): the ground/mic
+					 * swap switch. MBHC toggles it on a cross connection.
+					 */
+					us-euro-gpios = <&tlmm 125 GPIO_ACTIVE_HIGH>;
 
 					#address-cells = <1>;
 					#size-cells = <1>;
