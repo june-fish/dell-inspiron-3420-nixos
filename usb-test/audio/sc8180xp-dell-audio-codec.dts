@@ -201,6 +201,14 @@
 					qcom,mbhc-buttons-vthreshold-microvolt = <75000 150000 237000 500000 500000 500000 500000 500000>;
 					qcom,mbhc-headset-vthreshold-microvolt = <1700000>;
 					qcom,mbhc-headphone-vthreshold-microvolt = <50000>;
+					/* The jack's HPHL switch is normally closed: with the
+					 * driver default (normally open) an inserted plug read as
+					 * "removed" (RESULT_3 0x10, no mech interrupt ever);
+					 * clearing ANA_MBHC_MECH bit 4 live fired the interrupt and
+					 * reported the headphones (2026-10-17). Ground switch type
+					 * not determined (ground detection is off in mainline).
+					 */
+					qcom,hphl-jack-type-normally-closed;
 
 					#address-cells = <1>;
 					#size-cells = <1>;
