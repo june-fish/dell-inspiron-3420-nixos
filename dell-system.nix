@@ -295,9 +295,8 @@ in {
     description = "Mark this boot as good for the GRUB fallback";
     wantedBy = [ "multi-user.target" ];
     after = [ "multi-user.target" ];
-    path = [ pkgs.grub2_efi ];
+    path = [ pkgs.grub2_efi pkgs.iproute2 pkgs.coreutils ];
     serviceConfig.Type = "oneshot";
-    path = [ pkgs.iproute2 pkgs.coreutils ];
     script = ''
       sleep 60
       # A test boot (deadman marker present) only counts as good once it is
