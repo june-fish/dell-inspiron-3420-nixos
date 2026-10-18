@@ -104,7 +104,8 @@ for k, v in d.items():
             need.add(i + "^" + ",".join(outs))
 print("\n".join(sorted(need)))')
 	echo "x86-built inputs:"; echo "$x86"
-	outs=$(nix build --no-link --print-out-paths $x86)
+	# cache.example.org times out now and then; do not let that stop a build.
+	outs=$(nix build --no-link --print-out-paths --option substituters https://cache.nixos.org/ --fallback $x86)
 	if [ "$STAGE" = deploy ]; then
 		# Large sources the remote build would also copy (the kernel source
 		# alone is 686 MB): send them and the x86 outputs resumably first.
@@ -124,7 +125,7 @@ for s in sorted(srcs):
 	fi
 	nix copy --no-check-sigs --to "$STORE" $outs
 	TOP=$(nix build --no-link --print-out-paths --eval-store auto --store "$STORE" \
-		--option substituters https://cache.nixos.org/ \
+		--option substituters https://cache.nixos.org/ --fallback \
 		"$FLAKE#nixosConfigurations.dell.config.system.build.toplevel")
 	echo "$TOP" | tee "$REPO/logs/ssd-toplevel.txt"
 	if [ "$STAGE" = deploy ]; then
