@@ -201,19 +201,23 @@
 					qcom,mbhc-buttons-vthreshold-microvolt = <75000 150000 237000 500000 500000 500000 500000 500000>;
 					qcom,mbhc-headset-vthreshold-microvolt = <1700000>;
 					qcom,mbhc-headphone-vthreshold-microvolt = <50000>;
-					/* The jack's HPHL switch is normally closed: with the
-					 * driver default (normally open) an inserted plug read as
-					 * "removed" (RESULT_3 0x10, no mech interrupt ever);
-					 * clearing ANA_MBHC_MECH bit 4 live fired the interrupt and
-					 * reported the headphones (2026-10-17). Ground switch type
-					 * not determined (ground detection is off in mainline).
+					/* No jack detection: the codec's mechanical detect input
+					 * (HPHL switch) reads a constant level with and without a
+					 * plug (RESULT_3 bit 4 static, no mech interrupt ever;
+					 * flipping the plug-type bit only inverts the reading, so
+					 * normally-closed would report a phantom plug at boot).
+					 * No TLMM/PMIC GPIO changes with the plug either
+					 * (/sys/kernel/debug/gpio diff, 2026-10-18). Headphones and
+					 * headset mic are selected by hand in UCM.
+					 *
+					 * MBHC's one GPIO in the DSDT (OutputOnly, PullUp,
+					 * INITIALVALUE 0 in qcauddev8180.inf) is the ground/mic
+					 * swap switch. With the pin low MBHC saw "cross connection"
+					 * (plug ground on the mic pin) for a CTIA headset, so the
+					 * driver's inactive state (ACTIVE_LOW -> pin high) is the
+					 * CTIA position; MBHC toggles it on a cross connection.
 					 */
-					qcom,hphl-jack-type-normally-closed;
-					/* MBHC's one GPIO in the DSDT (OutputOnly, PullUp,
-					 * INITIALVALUE 0 in qcauddev8180.inf): the ground/mic
-					 * swap switch. MBHC toggles it on a cross connection.
-					 */
-					us-euro-gpios = <&tlmm 125 GPIO_ACTIVE_HIGH>;
+					us-euro-gpios = <&tlmm 125 GPIO_ACTIVE_LOW>;
 
 					#address-cells = <1>;
 					#size-cells = <1>;
