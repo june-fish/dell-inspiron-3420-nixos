@@ -484,22 +484,20 @@ in {
   services.desktopManager.gnome.enable = true;
   networking.networkmanager.enable = true;
   services.openssh.enable = true;
-  # Suspend (s2idle) works undocked, through systemd too (BOOT-RESULTS.md,
-  # 2026-10-16): RTC, power key and lid wake it. Docked is still broken (the
-  # dock port's combo PHY), so the lid only suspends on battery and is
-  # ignored on external power or docked, which also keeps the machine
-  # reachable over the network while it charges. GNOME's idle suspend stays
+  # Suspend (s2idle) works through systemd: undocked 3/3 (2026-10-16) and
+  # docked 3/3 (2026-10-18, BOOT-RESULTS.md) with RTC, power key and lid
+  # wakes. Docked, the hook below has to force the DP monitor off first and
+  # the monitor does not come back by itself afterwards (replug the dock
+  # cable), so the lid is ignored while docked and the machine stays up on
+  # the dock; undocked, closing the lid suspends. GNOME's idle suspend stays
   # off (dconf below).
   services.logind.settings.Login = {
-    # Back to "suspend" once the laptop is used normally again; while it is
-    # a remote test machine (unattended overnight) nothing may put it to
-    # sleep: it then drops off Tailscale until someone wakes it.
-    HandleLidSwitch = "ignore";
-    HandleLidSwitchExternalPower = "ignore";
+    HandleLidSwitch = "suspend";
+    HandleLidSwitchExternalPower = "suspend";
     HandleLidSwitchDocked = "ignore";
   };
   systemd.sleep.settings.Sleep = {
-    AllowSuspend = "no";
+    AllowSuspend = "yes";
     SuspendState = "freeze";
     AllowHibernation = "no";
     AllowHybridSleep = "no";
