@@ -1070,6 +1070,18 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
 };
 DTS
   dtc -q -I dts -O dtb -o $c ssd.dts
+  # Interconnect providers: eight of the ten boot (qup-virt and mmss_noc,
+  # 1740000, hang) and with them Linux's bus votes drop to the minimum:
+  # 3.60 -> 3.20 W idle on battery (2026-10-17). The ECAM NVMe host votes
+  # for its own path (kernel patch); display, USB, Wi-Fi unaffected.
+  for node in /interconnect-mc-virt /interconnect-camnoc-virt \
+              /soc/interconnect@1500000 /soc/interconnect@1620000 /soc/interconnect@16e0000 \
+              /soc/interconnect@1700000 /soc/interconnect@1720000 /soc/interconnect@9680000 \
+              /soc/rsc@18200000/bcm-voter; do
+    fdtput -t s $c "$node" status okay
+  done
+  test "$(fdtget -t s $c /soc/interconnect@1740000 status)" = disabled
+  test "$(fdtget -t s $c /interconnect-qup-virt status)" = disabled
   test "$(fdtget -t s $c /pcie-ecam@70000000 compatible)" = snps,dw-pcie-ecam-rp
   test "$(fdtget -t s $c /soc/pcie@1c18000 status)" = disabled
   fdtget $c /cpus/cpu@700 cpu-idle-states >/dev/null
