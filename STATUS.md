@@ -23,7 +23,7 @@ Updated 2026-10-15. Details and evidence for every line are in
 | Lid switch | Works | TLMM 121 (PDC pin 89); needed the PDC dual-edge errata in pinctrl-sc8180x; wakes from s2idle |
 | Power key | Works | KEY_POWER on press/release; reboots still come back with its driver loaded |
 | Bluetooth | Not working | QCA6390's BT half (Windows: Hastings UART driver) on uart13, BT_EN TLMM 170 (WLAN_EN is 169: never request it). Raising 170 at runtime leaves the chip's TX low; SMPS votes hang the boot |
-| Audio | Headphones work; mics found | WCD9340 codec over SLIMbus; tone heard in earbuds. The two microphones (DMIC0/1) record noise, not yet checked with real sound. UCM profile in `ucm/`: PipeWire on the SSD system shows a Headphones sink and an Internal Microphones source (both mics verified through pw-record). Speakers: amplifiers not found |
+| Audio | Headphones + jack detection work; internal mics work; speakers blocked | WCD9340 codec over SLIMbus. Headphones verified by ear (2026-10-17/18): clean at normal volume (a half-seated plug trips the HPH over-current comparator and crackles). Jack insertion/removal detected, impedance measured (32 ohm) after the kernel fix for the MBHC ADC registers; a 3-pole plug is still reported as a headset, so UCM leaves device selection manual. TLMM 125 = ground/mic swap switch, driven by the codec driver (`us-euro-gpios`). DMIC0/1 record real sound. Speakers: SoundWire amplifiers lose sync (stage 4) |
 | Camera | Works | USB UVC `0c45:6739` "Integrated_Webcam_FHD": 1080p30 MJPEG, YUYV up to 1080p5; PipeWire lists it (V4L2 and libcamera) |
 | Watchdog | Works | hung test boots reset themselves; test boots without network reboot after ~4 min |
 | Suspend | Works undocked (s2idle, lid/power key/RTC wake, `systemctl suspend`); docked: USB on the dock port now survives resume (kernel combo-PHY fix), but entering s2idle docked still hangs now and then, so suspend stays refused in the config | Lid policy ready in `dell-system.nix` (suspend on battery only) |
@@ -86,4 +86,8 @@ backlight) -> `thermal` (default; includes the watchdog) -> `adsp-probe`
 
 QSEECOM allow-list entry, msm dumb buffers sized for freedreno's row alignment, I2C GENI `no_dma`, rpmhpd keeps boot votes with
 `pd_ignore_unused`, firmware-SMMU pass-through helper, UCSI registration
-retry, `qcom_wdt.early_enable`. Kernel config: `DRM_SIMPLEDRM=y`, `DMABUF_DEBUG=n`.
+retry, `qcom_wdt.early_enable`. Audio (2026-10-18, upstream candidates): wcd934x
+mfd marks the MBHC ADC status/result registers volatile (jack classification
+was impossible without it), the codec takes `us-euro-gpios` like wcd938x and
+holds MCLK once per MBHC micbias enable (fixes a clk WARN on every unplug).
+Debug aid: regmap debugfs writes enabled. Kernel config: `DRM_SIMPLEDRM=y`, `DMABUF_DEBUG=n`.
