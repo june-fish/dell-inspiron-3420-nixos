@@ -18,7 +18,7 @@ Updated 2026-10-15. Details and evidence for every line are in
 | USB-A, USB 2 on USB-C | Works | |
 | USB 3 speed, USB-C orientation | Works (`typec` tree, default `display` entry) | QMP combo PHYs as orientation switches, PI3USB102 SBU muxes, pmic_glink connector graphs (same Type-C design as the Lenovo Flex 5G); stick at 5 Gb/s, dock hub at 10 Gb/s |
 | RTC | Works | offset from UEFI variable |
-| Battery, charging status | Works in the ADSP tree | Linux boots the ADSP itself |
+| Battery, charging status | Works in the ADSP tree | Linux boots the ADSP itself; strings decoded (BYD, DELL 2VKW931T; firmware pads with Z/?) since kernel c94e508b |
 | USB-C port control (UCSI) | Works | with the `typec` tree the stick no longer drops off when the ADSP starts |
 | Lid switch | Works | TLMM 121 (PDC pin 89); needed the PDC dual-edge errata in pinctrl-sc8180x; wakes from s2idle |
 | Power key | Works | KEY_POWER on press/release; reboots still come back with its driver loaded |
