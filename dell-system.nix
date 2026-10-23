@@ -165,6 +165,12 @@ in {
     # KFENCE toggles its allocation gate on a timer (9 wakeups/s at idle);
     # a debugging aid this machine does not need.
     "kfence.sample_interval=0"
+    # Leave the display GDSC on through system sleep. Turning it off in the
+    # noirq phase while a DisplayPort alt-mode link is up (dock monitor) hung
+    # every s2idle until the watchdog reset the machine; bisected with the
+    # PM-core skip_noirq knob, 2026-10-23 (BOOT-RESULTS.md). With it, docked
+    # suspend keeps the monitor and resumes with it.
+    "core.sleep_keep_on=mdss_gdsc"
     # lets tools/dell-reboot.sh tell which system came up
     "dell.dt=ssd"
   ];
@@ -484,13 +490,11 @@ in {
   services.desktopManager.gnome.enable = true;
   networking.networkmanager.enable = true;
   services.openssh.enable = true;
-  # Suspend (s2idle) works through systemd: undocked 3/3 (2026-10-16) and
-  # docked 3/3 (2026-10-18, BOOT-RESULTS.md) with RTC, power key and lid
-  # wakes. Docked, the hook below has to force the DP monitor off first and
-  # the monitor does not come back by itself afterwards (replug the dock
-  # cable), so the lid is ignored while docked and the machine stays up on
-  # the dock; undocked, closing the lid suspends. GNOME's idle suspend stays
-  # off (dconf below).
+  # Suspend (s2idle) works through systemd undocked and docked, with the
+  # dock monitor kept (core.sleep_keep_on=mdss_gdsc above), RTC, power key
+  # and lid wakes. The lid is still ignored while docked (the machine stays
+  # up on the dock); undocked, closing it suspends. GNOME's idle suspend
+  # stays off (dconf below).
   services.logind.settings.Login = {
     HandleLidSwitch = "suspend";
     HandleLidSwitchExternalPower = "suspend";
@@ -503,26 +507,6 @@ in {
     AllowHybridSleep = "no";
     AllowSuspendThenHibernate = "no";
   };
-  # An active DisplayPort alt-mode link (dock monitor) hangs the SoC in the
-  # late/noirq suspend phase; with the connector forced off first, suspend
-  # and resume work. Force connected DP outputs off before sleeping and let
-  # them be detected again on resume.
-  powerManagement.powerDownCommands = ''
-    rm -f /run/dell-dp-forced
-    for c in /sys/class/drm/card*-DP-*; do
-      if [ "$(cat $c/status)" = connected ]; then
-        echo off > $c/status && echo $c >> /run/dell-dp-forced
-      fi
-    done
-    [ -e /run/dell-dp-forced ] && sleep 2
-    true
-  '';
-  powerManagement.resumeCommands = ''
-    if [ -e /run/dell-dp-forced ]; then
-      while read -r c; do echo detect > $c/status; done < /run/dell-dp-forced
-      rm -f /run/dell-dp-forced
-    fi
-  '';
   # GTK 4 draws with Vulkan by default, i.e. Mesa's turnip on the Adreno 680,
   # which faults (CCU read translation faults) and garbles GNOME Web,
   # Settings and other GTK 4 apps. Its GL renderer on freedreno is clean.
