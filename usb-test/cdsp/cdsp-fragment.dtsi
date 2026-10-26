@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* Compute DSP (CDSP) for the Dell Inspiron 14 3420, as a fragment to append
+ * to the decompiled installed tree (no labels there, so nodes are referenced
+ * by path). Tested 2026-10-26: CDSP boots qccdsp8180.mbn from the Windows
+ * partition (copied by dell-gpu-firmware), stays up, offers fastrpc,
+ * IPCRTR, glink_ssr and loopback channels. Not in the default tree: FastRPC
+ * would need SMMU context banks (apps SMMU is firmware-owned here) and
+ * nothing on Linux uses it yet. Memory at the Flex 5G address, clear of
+ * the zap shader (98715000) and QSM (9a500000). */
+
+/* CDSP test additions (path references; the installed tree has no labels) */
+/ {
+	reserved-memory {
+		cdsp_mem: cdsp-region@98900000 {
+			reg = <0x0 0x98900000 0x0 0x1400000>;
+			no-map;
+		};
+	};
+
+	smp2p-cdsp {
+		compatible = "qcom,smp2p";
+		qcom,smem = <94>, <432>;
+		interrupts = <0 576 1>;
+		interrupt-parent = <&{/interrupt-controller@17a00000}>;
+		mboxes = <&{/soc/mailbox@17c00000} 6>;
+		qcom,local-pid = <0>;
+		qcom,remote-pid = <5>;
+
+		cdsp_smp2p_out: master-kernel {
+			qcom,entry-name = "master-kernel";
+			#qcom,smem-state-cells = <1>;
+		};
+
+		cdsp_smp2p_in: slave-kernel {
+			qcom,entry-name = "slave-kernel";
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+	};
+};
+
+&{/soc} {
+	remoteproc@8300000 {
+		compatible = "qcom,sc8180x-cdsp-pas";
+		reg = <0x0 0x08300000 0x0 0x4040>;
+		interrupts-extended = <&{/interrupt-controller@17a00000} 0 578 1>,
+				      <&cdsp_smp2p_in 0 1>,
+				      <&cdsp_smp2p_in 1 1>,
+				      <&cdsp_smp2p_in 2 1>,
+				      <&cdsp_smp2p_in 3 1>;
+		interrupt-names = "wdog", "fatal", "ready", "handover", "stop-ack";
+		clocks = <&{/soc/rsc@18200000/clock-controller} 0>;
+		clock-names = "xo";
+		power-domains = <&{/soc/rsc@18200000/power-controller} 0>;
+		power-domain-names = "cx";
+		qcom,qmp = <&{/soc/power-management@c300000}>;
+		qcom,smem-states = <&cdsp_smp2p_out 0>;
+		qcom,smem-state-names = "stop";
+		memory-region = <&cdsp_mem>;
+		firmware-name = "qcom/sc8180x/DELL/3420/qccdsp8180.mbn";
+
+		glink-edge {
+			interrupts = <0 574 1>;
+			interrupt-parent = <&{/interrupt-controller@17a00000}>;
+			label = "cdsp";
+			qcom,remote-pid = <5>;
+			mboxes = <&{/soc/mailbox@17c00000} 4>;
+		};
+	};
+};
