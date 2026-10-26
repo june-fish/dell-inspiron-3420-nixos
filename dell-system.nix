@@ -379,14 +379,16 @@ in {
         repo=/run/dell-win/Windows/System32/DriverStore/FileRepository
         zap=$(find $repo -maxdepth 2 -ipath '*qcdx8180*' -name qcdxkmsuc8180.mbn | head -n 1)
         adsp=$(find $repo -maxdepth 2 -ipath '*qcsubsys_ext_adsp8180*' -name qcadsp8180.mbn | head -n 1)
+        cdsp=$(find $repo -maxdepth 2 -ipath '*qcsubsys_ext_cdsp8180*' -name qccdsp8180.mbn | head -n 1)
         if [ -n "$zap" ]; then cp "$zap" "$d/"; fi
         if [ -n "$adsp" ]; then cp "$adsp" "$d/"; fi
+        if [ -n "$cdsp" ]; then cp "$cdsp" "$d/"; fi
         umount /run/dell-win || true
       else
         echo "Windows partition not usable"
       fi
       install -d -m 700 "$keep"
-      for f in qcdxkmsuc8180.mbn qcadsp8180.mbn; do
+      for f in qcdxkmsuc8180.mbn qcadsp8180.mbn qccdsp8180.mbn; do
         if [ -e "$d/$f" ]; then
           cmp -s "$d/$f" "$keep/$f" || install -m 600 "$d/$f" "$keep/$f"
         elif [ -f "$keep/$f" ]; then
