@@ -1069,7 +1069,13 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
 	};
 };
 DTS
+  # CPU DDR/L3 bandwidth votes, OSM L3, LLCC (usb-test/cpubw, 2026-10-26).
+  cat ${./cpubw}/sc8180xp-dell-cpubw.dtsi >> ssd.dts
   dtc -q -I dts -O dtb -o $c ssd.dts
+  fdtget -t s $c /soc/interconnect@18321000 compatible | grep -q qcom,sc8180x-osm-l3
+  test "$(fdtget -t s $c /soc/system-cache-controller@9200000 compatible)" = qcom,sc8180x-llcc
+  fdtget $c /cpus/cpu@400 interconnects >/dev/null
+  fdtget $c /cpus/cpu@0 operating-points-v2 >/dev/null
   # Interconnect providers: eight of the ten boot (qup-virt and mmss_noc,
   # 1740000, hang) and with them Linux's bus votes drop to the minimum:
   # 3.60 -> 3.20 W idle on battery (2026-10-17). The ECAM NVMe host votes
