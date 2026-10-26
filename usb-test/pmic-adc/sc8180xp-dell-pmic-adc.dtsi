@@ -1,0 +1,136 @@
+/*
+ * PMC8180 (SID 0) and PMC8180C (SID 4): ADC5 and the die temperature
+ * alarms, with upstream's two thermal zones (sc8180x-pmics.dtsi). Die
+ * temperatures read ~36 C idle, the 1.25 V references 1.2500 V
+ * (2026-10-26). The ADCs of the SMB2351 chargers (SIDs 2 and 10) stay off:
+ * the ADSP drives the chargers, and upstream's rev2 nodes read their 1.25 V
+ * reference as 2.2 V there.
+ */
+&{/soc/spmi@c440000/pmic@0/temp-alarm@2400} { status = "okay"; };
+&{/soc/spmi@c440000/pmic@4/temp-alarm@2400} { status = "okay"; };
+&{/soc/spmi@c440000/pmic@0/adc@3100} { status = "okay"; };
+&{/soc/spmi@c440000/pmic@4/adc@3100} { status = "okay"; };
+
+&{/thermal-zones} {
+	pmc8180-thermal {
+		polling-delay-passive = <100>;
+		thermal-sensors = <&{/soc/spmi@c440000/pmic@0/temp-alarm@2400}>;
+
+		trips {
+			trip0 {
+				temperature = <95000>;
+				hysteresis = <0>;
+				type = "passive";
+			};
+
+			trip1 {
+				temperature = <115000>;
+				hysteresis = <0>;
+				type = "hot";
+			};
+
+			trip2 {
+				temperature = <145000>;
+				hysteresis = <0>;
+				type = "critical";
+			};
+		};
+	};
+
+	pmc8180c-thermal {
+		polling-delay-passive = <100>;
+		thermal-sensors = <&{/soc/spmi@c440000/pmic@4/temp-alarm@2400}>;
+
+		trips {
+			trip0 {
+				temperature = <95000>;
+				hysteresis = <0>;
+				type = "passive";
+			};
+
+			trip1 {
+				temperature = <115000>;
+				hysteresis = <0>;
+				type = "hot";
+			};
+
+			trip2 {
+				temperature = <145000>;
+				hysteresis = <0>;
+				type = "critical";
+			};
+		};
+	};
+};
+
+/*
+ * Board thermistors (100k pull-up inputs), found by reading every input:
+ * these six sit at 33-35 C idle and rise 2.5-3.3 C over 90 s of all-core
+ * load (2026-10-26). Locations unknown, so no thermal zones; iio-hwmon puts
+ * them in `sensors`. Left out: SID 0 GPIO2 (flat 32.9 C, not a thermistor
+ * on this pull-up), SID 4 GPIO2 (tracks load but ~30 C high: another
+ * thermistor type), the rest read open/short (-40/125 C).
+ */
+&{/soc/spmi@c440000/pmic@0/adc@3100} {
+	channel@4c {
+		reg = <0x4c>;
+		qcom,ratiometric;
+		qcom,hw-settle-time = <200>;
+		qcom,pre-scaling = <1 1>;
+		label = "pmc8180_xo_therm";
+	};
+
+	channel@4d {
+		reg = <0x4d>;
+		qcom,ratiometric;
+		qcom,hw-settle-time = <200>;
+		qcom,pre-scaling = <1 1>;
+		label = "pmc8180_amux_thm1";
+	};
+
+	channel@4e {
+		reg = <0x4e>;
+		qcom,ratiometric;
+		qcom,hw-settle-time = <200>;
+		qcom,pre-scaling = <1 1>;
+		label = "pmc8180_amux_thm2";
+	};
+};
+
+&{/soc/spmi@c440000/pmic@4/adc@3100} {
+	channel@4d {
+		reg = <0x4d>;
+		qcom,ratiometric;
+		qcom,hw-settle-time = <200>;
+		qcom,pre-scaling = <1 1>;
+		label = "pmc8180c_amux_thm1";
+	};
+
+	channel@4e {
+		reg = <0x4e>;
+		qcom,ratiometric;
+		qcom,hw-settle-time = <200>;
+		qcom,pre-scaling = <1 1>;
+		label = "pmc8180c_amux_thm2";
+	};
+
+	channel@4f {
+		reg = <0x4f>;
+		qcom,ratiometric;
+		qcom,hw-settle-time = <200>;
+		qcom,pre-scaling = <1 1>;
+		label = "pmc8180c_amux_thm3";
+	};
+};
+
+/ {
+	board-thermistors {
+		compatible = "iio-hwmon";
+		io-channels = <&{/soc/spmi@c440000/pmic@0/adc@3100} 0x4c>,
+			      <&{/soc/spmi@c440000/pmic@0/adc@3100} 0x4d>,
+			      <&{/soc/spmi@c440000/pmic@0/adc@3100} 0x4e>,
+			      <&{/soc/spmi@c440000/pmic@4/adc@3100} 0x4d>,
+			      <&{/soc/spmi@c440000/pmic@4/adc@3100} 0x4e>,
+			      <&{/soc/spmi@c440000/pmic@4/adc@3100} 0x4f>;
+	};
+};

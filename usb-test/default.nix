@@ -1071,7 +1071,11 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
 DTS
   # CPU DDR/L3 bandwidth votes, OSM L3, LLCC (usb-test/cpubw, 2026-10-26).
   cat ${./cpubw}/sc8180xp-dell-cpubw.dtsi >> ssd.dts
+  # PMIC ADCs, die temperature alarms and thermal zones (usb-test/pmic-adc).
+  cat ${./pmic-adc}/sc8180xp-dell-pmic-adc.dtsi >> ssd.dts
   dtc -q -I dts -O dtb -o $c ssd.dts
+  test "$(fdtget -t s $c /soc/spmi@c440000/pmic@4/temp-alarm@2400 status)" = okay
+  fdtget $c /thermal-zones/pmc8180c-thermal thermal-sensors >/dev/null
   fdtget -t s $c /soc/interconnect@18321000 compatible | grep -q qcom,sc8180x-osm-l3
   test "$(fdtget -t s $c /soc/system-cache-controller@9200000 compatible)" = qcom,sc8180x-llcc
   fdtget $c /cpus/cpu@400 interconnects >/dev/null

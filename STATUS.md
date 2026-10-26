@@ -7,7 +7,7 @@ Updated 2026-10-15. Details and evidence for every line are in
 |---|---|---|
 | Boot | Works | GRUB + device tree from USB, or the installed system's own GRUB on the SSD (DELLBOOT, p9); `acpi=off` |
 | CPUs, frequency scaling | Works | 8 cores, 0.3-1.77 / 0.83-3.15 GHz |
-| Temperatures, throttling | Works | tsens; passive trip 90 C, critical 110 C on all zones; 3 min all-core load peaks at 56 C with no throttling |
+| Temperatures, throttling | Works | tsens; passive trip 90 C, critical 110 C on all zones; 3 min all-core load peaks at 56 C with no throttling. PMIC die temperatures with alarms (pmc8180/pmc8180c thermal zones) and six board thermistors (`board_thermistors` hwmon) since generation 52 |
 | Display | Works natively, plus external monitors (default `display` entry) | msm DPU + eDP on `sc8180xp-dell-display.dtb`, `msm.kms_no_iommu=1 cma=256M`, VBIF memtype fix in the kernel; fbcon and GPU (kmscube) on the panel. External DisplayPort over USB-C (dock) works with two kernel fixes to pmic_glink_altmode for sc8180x. GNOME on the SSD system drives the panel and a 1680x1050 dock monitor through msm (needed a dumb-buffer size fix for freedreno imports). Other live entries still use simpledrm |
 | Backlight | Works | `/sys/class/backlight/backlight` |
 | GPU (Adreno 680) | Works | GNOME renders on it; zap shader fetched from Windows at boot |
