@@ -91,3 +91,8 @@ mfd marks the MBHC ADC status/result registers volatile (jack classification
 was impossible without it), the codec takes `us-euro-gpios` like wcd938x and
 holds MCLK once per MBHC micbias enable (fixes a clk WARN on every unplug).
 Debug aid: regmap debugfs writes enabled. Kernel config: `DRM_SIMPLEDRM=y`, `DMABUF_DEBUG=n`.
+
+CPU memory bandwidth (2026-10-26): the CPUs vote DDR and L3 bandwidth per
+frequency (OSM L3, LLCC enabled): single-core DRAM read 8.4 -> 14.9 GB/s.
+CDSP boots as an opt-in layer (`usb-test/cdsp/`).
+
