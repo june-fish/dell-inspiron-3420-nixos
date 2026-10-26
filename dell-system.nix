@@ -275,7 +275,14 @@ in {
       h=$(date +%H)
       [ "$h" -ge 22 ] || [ "$h" -lt 9 ] || exit 0
       for i in $(seq 1 120); do
-        for b in /sys/class/backlight/*; do echo 0 > $b/brightness; done
+        # Mutter's lowest valid value, max(1, max_brightness / 100), not 0:
+        # at 0 mutter treats the value as out of range and GNOME's dim and
+        # undim on the greeter flickered the panel (2026-10-26). 2 of 255
+        # looks black.
+        for b in /sys/class/backlight/*; do
+          m=$(cat $b/max_brightness); v=$((m / 100)); [ "$v" -ge 1 ] || v=1
+          echo $v > $b/brightness
+        done
         sleep 1
       done
     '';
