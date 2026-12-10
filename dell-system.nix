@@ -567,5 +567,5 @@ in {
   # of overriding alsa-ucm-conf (which would rebuild everything above it).
   environment.variables.ALSA_CONFIG_UCM2 = "${dellUcm}";
   systemd.user.extraConfig = "DefaultEnvironment=ALSA_CONFIG_UCM2=${dellUcm}";
-  environment.systemPackages = with pkgs; [ alsa-utils efibootmgr usbutils pciutils dtc git vim mesa-demos glmark2 ntfs3g btrfs-progs compsize ];
+  environment.systemPackages = with pkgs; [ alsa-utils efibootmgr usbutils pciutils dtc git vim mesa-demos glmark2 ntfs3g btrfs-progs compsize neovim claude-code ];
 }
