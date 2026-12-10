@@ -144,8 +144,12 @@ in {
     "usbcore.autosuspend=2"
     "msm.separate_gpu_kms=1"
     "modprobe.blacklist=msm,qcom_q6v5_pas"
-    # Native display: msm scans out from CMA without the SMMU.
-    "cma=256M"
+    # Native display: msm scans out from CMA without the SMMU. 256M ran out
+    # on a 4K monitor (USB-C to HDMI, 2026-12-10): each 3840x2160 scanout
+    # buffer is 34 MB contiguous, allocations failed with 135 MB free
+    # (fragmented), and mutter froze both outputs. CMA pages serve movable
+    # allocations while unused, so a larger pool costs little.
+    "cma=768M"
     "msm.kms_no_iommu=1"
     # eDP PSR: the LG LP140WFB panel advertises PSR1 (DPCD 0x70 = 0x01) and
     # "msm.psr_enabled=1" does enter self-refresh (display pipeline about
