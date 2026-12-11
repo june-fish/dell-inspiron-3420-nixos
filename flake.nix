@@ -53,8 +53,8 @@
         pkgs.linux_latest.override {
           argsOverride = {
             src = kernelSource;
-            version = "7.3.0-rc6";
-            modDirVersion = "7.3.0-rc6";
+            version = "7.4.0-rc6";
+            modDirVersion = "7.4.0-rc6";
             stdenv = pkgs.ccacheStdenv;
             structuredExtraConfig =
               with pkgs.lib;
