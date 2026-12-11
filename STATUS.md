@@ -1,6 +1,6 @@
 # Dell Inspiron 14 3420 (sc8180xp) on Linux: hardware status
 
-Updated 2026-10-15. Details and evidence for every line are in
+Updated 2026-12-11. Details and evidence for every line are in
 `BOOT-RESULTS.md`; this file is the short version.
 
 | Hardware | State | Notes |
@@ -21,10 +21,15 @@ Updated 2026-10-15. Details and evidence for every line are in
 | RTC | Works | offset from UEFI variable |
 | Battery, charging status | Works in the ADSP tree | Linux boots the ADSP itself; strings decoded (BYD, DELL 2VKW931T; firmware pads with Z/?) since kernel c94e508b |
 | USB-C port control (UCSI) | Works | with the `typec` tree the stick no longer drops off when the ADSP starts |
+| Fn hotkeys | Standard HID, key-press test pending | The keyboard controller (ENE, `hid-over-i2c 6243:0001`) sends volume/mute/brightness/media keys as a consumer-control report and the airplane key as a wireless-radio button; both land in the keyboard's evdev node. A vendor report (0xFF00) reaches hidraw only. No keyboard backlight on this model. See `logs/hardware-survey.md` |
+| Embedded controller | Reachable from user space (`dell-ec`), no kernel driver | Second interface of the ENE controller: I2C 0x70 on ACPI `IC10` (`i2c@a84000`, `usb-test/ec`). Same protocol as the Yoga C630 EC. RAM read/write, the "OS present" flag and Windows' screen-off/on notifications work; its RAM holds no battery data (battery is on the PMIC side) and its SMBus bridge has nothing behind it |
+| Fingerprint reader, WWAN, SLPI sensors, HDMI | Not fitted | Windows never enumerated any of them on this unit (SYSTEM hive); the Goodix fingerprint driver in the driver store is for an optional part |
+| Hardware video codec (Venus) | No driver | sm8150/sc8180x generation is not supported by mainline venus/iris; a port, not bring-up |
+| TPM 2.0 (firmware TPM) | No driver | ACPI TPM2 start method 9 in TrustZone; nothing in mainline speaks it and the machine boots with `acpi=off` |
 | Lid switch | Works | TLMM 121 (PDC pin 89); needed the PDC dual-edge errata in pinctrl-sc8180x; wakes from s2idle |
 | Power key | Works | KEY_POWER on press/release; reboots still come back with its driver loaded |
 | Bluetooth | Not working | QCA6390's BT half (Windows: Hastings UART driver) on uart13, BT_EN TLMM 170 (WLAN_EN is 169: never request it). Raising 170 at runtime leaves the chip's TX low; SMPS votes hang the boot |
-| Audio | Headphones + jack detection work; internal mics work; speakers blocked | WCD9340 codec over SLIMbus. Headphones verified by ear (2026-10-17/18): clean at normal volume (a half-seated plug trips the HPH over-current comparator and crackles). Jack insertion/removal detected, impedance measured (32 ohm) after the kernel fix for the MBHC ADC registers; a 3-pole plug is still reported as a headset, so UCM leaves device selection manual. TLMM 125 = ground/mic swap switch, driven by the codec driver (`us-euro-gpios`). DMIC0/1 record real sound. Speakers: SoundWire amplifiers lose sync (stage 4) |
+| Audio | Headphones + jack detection work; internal mics work; speakers play (2026-12-11, not yet checked by ear) | WCD9340 codec over SLIMbus. Headphones verified by ear (2026-10-17/18): clean at normal volume (a half-seated plug trips the HPH over-current comparator and crackles). Jack insertion/removal detected, impedance measured (32 ohm) after the kernel fix for the MBHC ADC registers; a 3-pole plug is still reported as a headset. TLMM 125 = ground/mic swap switch, driven by the codec driver (`us-euro-gpios`). DMIC0/1 record real sound. Speakers: two WSA8815 on the codec's SoundWire master (unique ID 3 on codec GPIO 2, ID 4 on codec GPIO 1), supplied by L14E, which is an on/off-only RPMh resource here and was never switched on from Linux until the kernel learned to send it enable votes only. Both amplifiers attach and a quiet test tone plays (amplifier status registers); left/right assignment and loudness need a listener. UCM device `Speaker`, chosen when the jack is empty; amplifier gain is kept at minimum because Linux has no speaker protection. Evidence: `logs/speakers.md` |
 | Camera | Works | USB UVC `0c45:6739` "Integrated_Webcam_FHD": 1080p30 MJPEG, YUYV up to 1080p5; PipeWire lists it (V4L2 and libcamera) |
 | Watchdog | Works | hung test boots reset themselves; test boots without network reboot after ~4 min |
 | Suspend | Works (2026-10-23): s2idle through systemd undocked and docked, **dock monitor kept across sleep**; lid suspends undocked, ignored docked | The display GDSC is kept on through sleep (`core.sleep_keep_on=mdss_gdsc`): powering it off under a live DP alt-mode link hung every sleep. GNOME idle suspend stays off |
@@ -87,7 +92,10 @@ backlight) -> `thermal` (default; includes the watchdog) -> `adsp-probe`
 
 QSEECOM allow-list entry, msm dumb buffers sized for freedreno's row alignment, I2C GENI `no_dma`, rpmhpd keeps boot votes with
 `pd_ignore_unused`, firmware-SMMU pass-through helper, UCSI registration
-retry, `qcom_wdt.early_enable`. Audio (2026-10-18, upstream candidates): wcd934x
+retry, `qcom_wdt.early_enable`. Speakers (2026-12-11): qcom-rpmh-regulator sends enable votes only to
+VRM resources that cmd-db marks as on/off-only (aux class 2: here smpc8, ldoc1,
+ldoc8, ldoe7, ldoe14, ldoe15); describing one of them as an ordinary regulator
+stops the boot. Audio (2026-10-18, upstream candidates): wcd934x
 mfd marks the MBHC ADC status/result registers volatile (jack classification
 was impossible without it), the codec takes `us-euro-gpios` like wcd938x and
 holds MCLK once per MBHC micbias enable (fixes a clk WARN on every unplug).
