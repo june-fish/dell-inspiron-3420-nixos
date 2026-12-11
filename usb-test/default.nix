@@ -1075,7 +1075,12 @@ DTS
   cat ${./pmic-adc}/sc8180xp-dell-pmic-adc.dtsi >> ssd.dts
   # Melfas MELF0410 touchscreen on i2c1 (usb-test/touch, ACPI \_SB.TSC1).
   cat ${./touch}/sc8180xp-dell-touch.dtsi >> ssd.dts
+  # USB PHYs runtime suspend under idle controllers (usb-test/usbphy-pm).
+  cat ${./usbphy-pm}/sc8180xp-dell-usbphy-pm.dtsi >> ssd.dts
   dtc -q -I dts -O dtb -o $c ssd.dts
+  for u in a4f8800/usb@a400000 a6f8800/usb@a600000 a8f8800/usb@a800000; do
+    fdtget $c /soc/usb@$u xhci-skip-phy-init-quirk >/dev/null
+  done
   test "$(fdtget -t s $c /soc/geniqup@8c0000/i2c@884000 status)" = okay
   ! fdtget $c /soc/geniqup@8c0000/i2c@884000 interconnects 2>/dev/null
   test "$(fdtget -t x $c /soc/geniqup@8c0000/i2c@884000/touchscreen@34 reg)" = 34
