@@ -105,9 +105,9 @@ Included in the experimental tree:
 
 ## Resource provenance
 
-ACPI files are in the sibling build repository under
-`misc/dell-inspiron-14-3420/acpi`. `usb-test/IORT.dat` is a byte-for-byte copy of
-that dump, retained so this flake does not depend on an absolute external path.
+The ACPI tables are the firmware's and are not in this repository; copy them
+off your own machine with `tools/acpidump`. `usb-test/dell-smmu-irqs.dtsi` is
+the SMMU interrupt list that `iort-irqs.py` generated from the machine's IORT.
 
 | Resource | Source |
 | --- | --- |
@@ -125,8 +125,8 @@ kernel's** `sc8180x.dtsi`; it does not activate that whole SoC tree or import
 another board's memory reservations. The only reserved region added is cmd-db.
 The known-working baseline CPU/GIC/timer tree is included unchanged.
 
-`iort-irqs.py` validates the saved IORT checksum/mapping and generates the SMMU
-IRQ override. This matters: the dump differs from upstream in IRQ order/count,
+`iort-irqs.py` validates an IORT's checksum/mapping and generates the SMMU
+IRQ override (the committed `dell-smmu-irqs.dtsi`). This matters: the dump differs from upstream in IRQ order/count,
 trigger flags and coherency. `check-dtb.py` checks the final compiled DT, so an
 include override cannot silently lose those corrections. Generated sources are
 available in `result-usb-dtb/` for inspection. `dtc`/resource checks are not

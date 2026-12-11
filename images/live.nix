@@ -5,6 +5,7 @@
 # a netboot. Only the USB-A port (keyboard, hub, network dongle) is live.
 { config, lib, pkgs, modulesPath, kernelSource, ... }:
 let
+  cfg = config.dellLive;
   usbDtbs = import ../usb-test { inherit pkgs kernelSource; };
   # The one configuration that enumerated a keyboard with the panel alive
   # (USB-A since dellboot25, Type-C since the first live boots). See BOOT-RESULTS.md.
@@ -93,6 +94,36 @@ let
 in {
   imports = [ "${modulesPath}/installer/netboot/netboot-minimal.nix" ];
 
+  # Files that are not in this repository. Set them from your own (private)
+  # configuration: nixosConfigurations.live.extendModules.
+  options.dellLive = {
+    authorizedKeyFiles = lib.mkOption {
+      type = lib.types.listOf lib.types.path;
+      default = [ ];
+      description = "SSH public key files for root and nixos on the live image.";
+    };
+    wifiBoardFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      description = ''
+        The QCA6390 board file (bdwlan.elf from the Windows driver store; see
+        hardware.dell-inspiron-14-3420.firmware.wifiBoardFile). Without it
+        the live image has no Wi-Fi.
+      '';
+    };
+    tailscaleSecretFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      description = ''
+        A sops file with a `tailscale_authkey` entry, encrypted for an age
+        key that is kept on the boot stick as /dell-secrets/age.key. null:
+        Tailscale does not log in.
+      '';
+    };
+  };
+
+  config = {
+
   networking.hostName = "dell3420";
 
   boot.kernelParams = [
@@ -133,7 +164,7 @@ in {
         chmod -R u+w $out/lib/firmware
       done
       # board-2.bin has no entry for this card (board id 0x17); see firmware/README.md.
-      ${lib.optionalString (builtins.pathExists ../firmware/ath11k-QCA6390-hw2.0-board.bin) "cp ${../firmware/ath11k-QCA6390-hw2.0-board.bin} $out/lib/firmware/ath11k/QCA6390/hw2.0/board.bin"}
+      ${lib.optionalString (cfg.wifiBoardFile != null) "cp ${cfg.wifiBoardFile} $out/lib/firmware/ath11k/QCA6390/hw2.0/board.bin"}
       find $out -type f | sort
     '')
   ];
@@ -142,18 +173,17 @@ in {
 
   # Remote access once any USB network device comes up (DHCP is on by default).
   services.openssh.enable = true;
-  # The author's keys; absent from the public export.
-  users.users.root.openssh.authorizedKeys.keyFiles = lib.optional (builtins.pathExists ../ssh-authorized-keys) ../ssh-authorized-keys;
-  users.users.nixos.openssh.authorizedKeys.keyFiles = lib.optional (builtins.pathExists ../ssh-authorized-keys) ../ssh-authorized-keys;
+  users.users.root.openssh.authorizedKeys.keyFiles = cfg.authorizedKeyFiles;
+  users.users.nixos.openssh.authorizedKeys.keyFiles = cfg.authorizedKeyFiles;
   environment.systemPackages = with pkgs; [ usbutils pciutils dtc ethtool iw evtest libgpiod i2c-tools ];
 
   # Tailscale with Tailscale SSH, so the machine is reachable from any
-  # network (see TAILSCALE.md). The auth key is sops-encrypted in
-  # secrets/tailscale.yaml; the age key that decrypts it is only on the boot
+  # network. The auth key is in a sops-encrypted file
+  # (dellLive.tailscaleSecretFile); the age key that decrypts it is only on the boot
   # stick (/dell-secrets/age.key), never in the repo or the Nix store. Root
   # is a tmpfs, so every boot joins again: use a reusable, ephemeral,
-  # pre-approved, tagged key.
-  services.tailscale = {
+  # pre-approved, tagged key. Without a secret file there is no Tailscale.
+  services.tailscale = lib.mkIf (cfg.tailscaleSecretFile != null) {
     enable = true;
     authKeyFile = "/run/dell-tailscale/authkey";
     extraUpFlags = [ "--ssh" "--hostname=dell3420" ];
@@ -167,7 +197,7 @@ in {
   # slow DHCP on a new network) it waits in NeedsLogin until the start
   # timeout and never retries, leaving only an interactive login. Wait for
   # the network and keep retrying instead.
-  systemd.services.tailscaled-autoconnect = {
+  systemd.services.tailscaled-autoconnect = lib.mkIf (cfg.tailscaleSecretFile != null) {
     after = [ "network-online.target" "dell-tailscale-key.service" ];
     wants = [ "network-online.target" ];
     serviceConfig = {
@@ -181,7 +211,7 @@ in {
   # tailnet advertises the system ones (/etc/ssh), so `tailscale ssh` rejects
   # the server as "host key changed". Root is a tmpfs, so both are new every
   # boot: hand tailscaled the system keys before it starts.
-  systemd.services.tailscaled = {
+  systemd.services.tailscaled = lib.mkIf (cfg.tailscaleSecretFile != null) {
     after = [ "sshd-keygen.service" ];
     wants = [ "sshd-keygen.service" ];
     preStart = lib.mkBefore ''
@@ -193,16 +223,14 @@ in {
       done
     '';
   };
-  systemd.services.dell-tailscale-key = {
+  systemd.services.dell-tailscale-key = lib.mkIf (cfg.tailscaleSecretFile != null) {
     description = "Decrypt the Tailscale auth key with the age key on the boot stick";
     wantedBy = [ "multi-user.target" ];
     # The stick drops off USB once the ADSP starts (dell-gpu-firmware).
     before = [ "tailscaled-autoconnect.service" "dell-gpu-firmware.service" ];
     path = [ pkgs.util-linux pkgs.coreutils pkgs.sops ];
     serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
-    script = if !builtins.pathExists ../secrets/tailscale.yaml then ''
-      echo "no secrets/tailscale.yaml in this image; Tailscale will not log in"
-    '' else ''
+    script = ''
       dev=/dev/disk/by-label/DELLLIVE
       for i in $(seq 1 30); do [ -b "$dev" ] && break; sleep 1; done
       if [ ! -b "$dev" ]; then echo "boot stick not found"; exit 0; fi
@@ -211,7 +239,7 @@ in {
       if [ -f "$m/dell-secrets/age.key" ]; then
         install -d -m 700 /run/dell-tailscale
         if SOPS_AGE_KEY_FILE="$m/dell-secrets/age.key" sops -d --extract '["tailscale_authkey"]' \
-             ${../secrets/tailscale.yaml} > /run/dell-tailscale/authkey.new; then
+             ${cfg.tailscaleSecretFile} > /run/dell-tailscale/authkey.new; then
           chmod 600 /run/dell-tailscale/authkey.new
           mv /run/dell-tailscale/authkey.new /run/dell-tailscale/authkey
           echo "Tailscale auth key ready"
@@ -443,4 +471,5 @@ in {
     mcopy -s -i $out efi/* ::/
     fsck.vfat -vn $out
   '';
+  };
 }

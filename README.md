@@ -64,6 +64,32 @@ Options (all under `hardware.dell-inspiron-14-3420`, defaults in brackets):
 What the module expects from the machine: the EFI system partition mounted
 at `/boot`, and the Windows partition labelled `OS` (the factory layout).
 
+## Private files
+
+Nothing private or proprietary is in this repository: no keys, no secrets,
+and none of Qualcomm's or Dell's files (the firmware is copied from your own
+Windows partition, the ACPI tables can be dumped with `tools/acpidump`). Keep
+your own system in a flake of your own that takes this one as an input:
+
+```nix
+{
+  inputs.dellimg.url = "git+https://github.com/june-fish/dell-inspiron-3420-nixos?submodules=1";
+  outputs = { dellimg, ... }: let inherit (dellimg.inputs.nixpkgs) lib; in {
+    nixosConfigurations.laptop = lib.nixosSystem {
+      modules = [ dellimg.nixosModules.default ./configuration.nix ];
+    };
+    # The live image with your SSH keys (options: images/live.nix, dellLive).
+    nixosConfigurations.live = dellimg.nixosConfigurations.live.extendModules {
+      modules = [ { dellLive.authorizedKeyFiles = [ ./ssh-authorized-keys ]; } ];
+    };
+  };
+}
+```
+
+`tools/install-ssd.sh` installs and deploys from such a flake over SSH:
+`DELLIMG_FLAKE=path:/your/flake DELLIMG_CONFIG=laptop tools/install-ssd.sh deploy`
+(this checkout is then used as the `dellimg` input).
+
 ## Layout
 
 - `modules/dell-inspiron-14-3420/`: the hardware module.

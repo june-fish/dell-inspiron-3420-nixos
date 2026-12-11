@@ -5,7 +5,7 @@ pkgs.runCommand "dell-usb-test-dtb" {
   mkdir -p $out
   soc=${kernelSource}/arch/arm64/boot/dts/qcom
   python3 ${./generate-soc.py} "$soc/sc8180x.dtsi" > usb-soc.dtsi
-  python3 ${./iort-irqs.py} ${./IORT.dat} > dell-smmu-irqs.dtsi
+  cp ${./dell-smmu-irqs.dtsi} dell-smmu-irqs.dtsi
   ${pkgs.buildPackages.gcc}/bin/${pkgs.stdenv.cc.targetPrefix}gcc -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
     -I . -I "$soc" -I ${kernelSource}/include \
     ${./sc8180xp-dell-usb.dts} > usb-test.dts
@@ -15,36 +15,36 @@ pkgs.runCommand "dell-usb-test-dtb" {
 # which would make the whole source a runtime dependency of the trees
 sed '/^# [0-9]/d' usb-test.dts > $out/usb-test.dts
 cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-usb.dtb ${./IORT.dat}
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-usb.dtb ${./dell-smmu-irqs.dtsi}
   # A/B diagnostic: same clock/power/interconnect/SMMU/PHY tree, but do not
   # probe the DWC3 wrapper or its xHCI child. Never modify the full test DTB.
   cp $out/sc8180xp-dell-usb.dtb $out/sc8180xp-dell-no-controller.dtb
   fdtput -t s $out/sc8180xp-dell-no-controller.dtb /soc/usb@a4f8800 status disabled
   test "$(fdtget -t s $out/sc8180xp-dell-no-controller.dtb /soc/usb@a4f8800 status)" = disabled
   test "$(fdtget -t s $out/sc8180xp-dell-usb.dtb /soc/usb@a4f8800 status)" = okay
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-controller.dtb ${./IORT.dat} no-controller
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-controller.dtb ${./dell-smmu-irqs.dtsi} no-controller
   # Isolate the shared SMMU. Keep the USB wrapper disabled, so no DMA-capable
   # USB device can start without IOMMU translation in this diagnostic variant.
   cp $out/sc8180xp-dell-no-controller.dtb $out/sc8180xp-dell-no-smmu.dtb
   fdtput -t s $out/sc8180xp-dell-no-smmu.dtb /soc/iommu@15000000 status disabled
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-smmu.dtb ${./IORT.dat} no-smmu
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-smmu.dtb ${./dell-smmu-irqs.dtsi} no-smmu
   # Probe no Qualcomm clock/RPMh provider. USB and SMMU are already disabled;
   # their consumers cannot safely probe with these providers disabled.
   cp $out/sc8180xp-dell-no-smmu.dtb $out/sc8180xp-dell-no-clocks.dtb
   fdtput -t s $out/sc8180xp-dell-no-clocks.dtb /soc/clock-controller@100000 status disabled
   fdtput -t s $out/sc8180xp-dell-no-clocks.dtb /soc/rsc@18200000 status disabled
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-clocks.dtb ${./IORT.dat} no-clocks
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-clocks.dtb ${./dell-smmu-irqs.dtsi} no-clocks
   # Same as no-smmu, but prevent the unused USB2 PHY drivers from touching
   # shared clocks/resets. GCC and RPMh remain enabled for an A/B comparison.
   cp $out/sc8180xp-dell-no-smmu.dtb $out/sc8180xp-dell-no-phys.dtb
   fdtput -t s $out/sc8180xp-dell-no-phys.dtb /soc/phy@88e4000 status disabled
   fdtput -t s $out/sc8180xp-dell-no-phys.dtb /soc/phy@88e5000 status disabled
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-phys.dtb ${./IORT.dat} no-phys
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-phys.dtb ${./dell-smmu-irqs.dtsi} no-phys
   # Restore only MP0 HS PHY. With USB wrapper and SMMU disabled, no USB DMA
   # can run; compare this directly against the two-disabled-PHY test.
   cp $out/sc8180xp-dell-no-phys.dtb $out/sc8180xp-dell-hsphy0.dtb
   fdtput -t s $out/sc8180xp-dell-hsphy0.dtb /soc/phy@88e4000 status okay
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-hsphy0.dtb ${./IORT.dat} hsphy0
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-hsphy0.dtb ${./dell-smmu-irqs.dtsi} hsphy0
   # dellboot14 showed no-phys still blacking out, so neither HS PHY is the
   # cause. What no-clocks (which survived) really suppressed was every consumer
   # of GCC/RPMh -- including the interconnect providers, which all need
@@ -62,13 +62,13 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
               /soc/interconnect@9680000; do
     fdtput -t s $out/sc8180xp-dell-no-icc.dtb "$node" status disabled
   done
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-icc.dtb ${./IORT.dat} no-icc
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-icc.dtb ${./dell-smmu-irqs.dtsi} no-icc
   # The other half of the GCC/RPMh split. GCC needs rpmhcc CXO and the
   # rpmhpd CX power domain, so RPMh cannot be disabled on its own; only the
   # reverse split is expressible. Keep the RSC, drop GCC.
   cp $out/sc8180xp-dell-no-phys.dtb $out/sc8180xp-dell-rpmh-only.dtb
   fdtput -t s $out/sc8180xp-dell-rpmh-only.dtb /soc/clock-controller@100000 status disabled
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-rpmh-only.dtb ${./IORT.dat} rpmh-only
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-rpmh-only.dtb ${./dell-smmu-irqs.dtsi} rpmh-only
   # dellboot15 ruled the interconnect out too, so look at what else syncs at
   # the end of init. rpmhpd clamps every domain to its highest corner until
   # sync_state; rpmhpd_sync_state() then sets state_synced and re-aggregates,
@@ -80,7 +80,7 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
   cp $out/sc8180xp-dell-no-phys.dtb $out/sc8180xp-dell-no-rpmhpd.dtb
   fdtput -t s $out/sc8180xp-dell-no-rpmhpd.dtb /soc/rsc@18200000/power-controller status disabled
   fdtput -d $out/sc8180xp-dell-no-rpmhpd.dtb /soc/clock-controller@100000 power-domains
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-rpmhpd.dtb ${./IORT.dat} no-rpmhpd
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-rpmhpd.dtb ${./dell-smmu-irqs.dtsi} no-rpmhpd
   # signal-19:36 ruled GCC out: rpmh-only (GCC disabled, so no GDSCs exist at
   # all) still blacks out. Across every run the discriminator is apps_rsc
   # itself -- disabled in the two surviving configurations, enabled in all nine
@@ -93,7 +93,7 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
     fdtput -t s $out/sc8180xp-dell-rsc-bare.dtb /soc/rsc@18200000/$child status disabled
   done
   fdtput -d $out/sc8180xp-dell-rsc-bare.dtb /soc/clock-controller@100000 power-domains
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-bare.dtb ${./IORT.dat} rsc-bare
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-bare.dtb ${./dell-smmu-irqs.dtsi} rsc-bare
   # The other half: keep the RSC core, rpmhcc, rpmhpd and the BCM voter, drop
   # only the PMIC regulators. Their constraints are fixed min==max, so the
   # driver applies those votes at probe; if one of those rails feeds the panel
@@ -102,7 +102,7 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
   for child in regulators-0 regulators-1 regulators-2; do
     fdtput -t s $out/sc8180xp-dell-no-rpmh-reg.dtb /soc/rsc@18200000/$child status disabled
   done
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-rpmh-reg.dtb ${./IORT.dat} no-rpmh-reg
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-no-rpmh-reg.dtb ${./dell-smmu-irqs.dtsi} no-rpmh-reg
   # dellboot20: rsc-bare reaches userspace, so the rpmh-rsc core driver is
   # harmless and the killer is one of the RSC's children. no-rpmh-reg still
   # blacks out, so it is not the PMIC regulators; no-rpmhpd still blacks out,
@@ -115,8 +115,8 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
   done
   fdtput -t s $out/sc8180xp-dell-rsc-cc-only.dtb /soc/rsc@18200000/clock-controller status okay
   fdtput -t s $out/sc8180xp-dell-rsc-bcm-only.dtb /soc/rsc@18200000/bcm-voter status okay
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-cc-only.dtb ${./IORT.dat} rsc-cc-only
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-bcm-only.dtb ${./IORT.dat} rsc-bcm-only
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-cc-only.dtb ${./dell-smmu-irqs.dtsi} rsc-cc-only
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-bcm-only.dtb ${./dell-smmu-irqs.dtsi} rsc-bcm-only
   # dellboot21: rsc-cc-only reaches userspace, rsc-bcm-only does not. The BCM
   # voter alone is sufficient to kill the machine, and it is present in every
   # failing run and absent from every surviving one. Its probe is inert, but
@@ -134,7 +134,7 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
               /soc/interconnect@9680000; do
     fdtput -t s $out/sc8180xp-dell-rsc-bcm-noicc.dtb "$node" status disabled
   done
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-bcm-noicc.dtb ${./IORT.dat} rsc-bcm-noicc
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-bcm-noicc.dtb ${./dell-smmu-irqs.dtsi} rsc-bcm-noicc
   # And the point of the exercise: the real USB2 host tree with the one thing
   # that kills the display removed. Interconnect is a bandwidth optimisation,
   # not a functional requirement, so drop the providers, the voter, and the
@@ -149,7 +149,7 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
   fdtput -t s $out/sc8180xp-dell-usb-noicc.dtb /soc/rsc@18200000/bcm-voter status disabled
   fdtput -d $out/sc8180xp-dell-usb-noicc.dtb /soc/usb@a4f8800 interconnects
   fdtput -d $out/sc8180xp-dell-usb-noicc.dtb /soc/usb@a4f8800 interconnect-names
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-usb-noicc.dtb ${./IORT.dat} usb-noicc
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-usb-noicc.dtb ${./dell-smmu-irqs.dtsi} usb-noicc
   # dellboot22: rsc-bcm-noicc reaches userspace, so the BCM voter is harmless
   # without a provider to make it commit -- it needs interconnect. But
   # usb-noicc blacks out with both the voter and the providers gone, so there
@@ -164,8 +164,8 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
   for r in regulators-0 regulators-1 regulators-2; do
     fdtput -t s $out/sc8180xp-dell-rsc-reg-only.dtb /soc/rsc@18200000/$r status okay
   done
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-pd-only.dtb ${./IORT.dat} rsc-pd-only
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-reg-only.dtb ${./IORT.dat} rsc-reg-only
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-pd-only.dtb ${./dell-smmu-irqs.dtsi} rsc-pd-only
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-rsc-reg-only.dtb ${./dell-smmu-irqs.dtsi} rsc-reg-only
   # rpmhpd is the likelier of the two: rpmhpd_sync_state() re-aggregates every
   # domain nobody enabled down to corner 0, which is exactly the shape of
   # "firmware's votes get dropped". If that is the second cause, this is the
@@ -173,7 +173,7 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
   cp $out/sc8180xp-dell-usb-noicc.dtb $out/sc8180xp-dell-usb-lean.dtb
   fdtput -t s $out/sc8180xp-dell-usb-lean.dtb /soc/rsc@18200000/power-controller status disabled
   fdtput -d $out/sc8180xp-dell-usb-lean.dtb /soc/clock-controller@100000 power-domains
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-usb-lean.dtb ${./IORT.dat} usb-lean
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-usb-lean.dtb ${./dell-smmu-irqs.dtsi} usb-lean
   # usb-lean works: display alive, xHCI up, userspace reached, root hub
   # enumerated. What is left is an SMMU translation fault on the USB stream
   # (SID 0x60). Take the SMMU out of the DMA path entirely so the controller
@@ -181,7 +181,7 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
   cp $out/sc8180xp-dell-usb-lean.dtb $out/sc8180xp-dell-usb-lean-nosmmu.dtb
   fdtput -t s $out/sc8180xp-dell-usb-lean-nosmmu.dtb /soc/iommu@15000000 status disabled
   fdtput -d $out/sc8180xp-dell-usb-lean-nosmmu.dtb /soc/usb@a4f8800/usb@a400000 iommus
-  python3 ${./check-dtb.py} $out/sc8180xp-dell-usb-lean-nosmmu.dtb ${./IORT.dat} usb-lean-nosmmu
+  python3 ${./check-dtb.py} $out/sc8180xp-dell-usb-lean-nosmmu.dtb ${./dell-smmu-irqs.dtsi} usb-lean-nosmmu
   # Type-C ports as USB2-only hosts on top of the working USB-A recipe
   # (usb-lean-nosmmu): no interconnect providers, no BCM voter, no rpmhpd, no
   # SMMU. Built from its own source so every earlier variant stays unchanged.

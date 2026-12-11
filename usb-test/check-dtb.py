@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the compiled USB test DT. This is not dt-schema or a hardware test."""
 import pathlib
-import struct
+import re
 import subprocess
 import sys
 
@@ -33,12 +33,18 @@ ICC_PROVIDERS = ('/interconnect-mc-virt', '/interconnect-camnoc-virt',
                  '/soc/interconnect@1700000', '/soc/interconnect@1720000',
                  '/soc/interconnect@1740000', '/soc/interconnect@9680000')
 if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in VARIANTS):
-    sys.exit('usage: check-dtb.py DTB IORT.dat [' + '|'.join(VARIANTS) + ']')
+    sys.exit('usage: check-dtb.py DTB dell-smmu-irqs.dtsi [' + '|'.join(VARIANTS) + ']')
 blob, iort = sys.argv[1:3]
 variant = sys.argv[3] if len(sys.argv) == 4 else 'usb'
 no_controller = variant not in ('usb', 'usb-noicc', 'usb-lean',
                                 'usb-lean-nosmmu')
-b = pathlib.Path(iort).read_bytes()
+# The firmware's SMMU interrupt list, as iort-irqs.py wrote it from the
+# machine's IORT: (GIC SPI number, device-tree trigger type) per line, the
+# global interrupt first, then the 128 context interrupts.
+irq_pairs = [(int(n), 1 if t == 'EDGE_RISING' else 4) for n, t in
+             re.findall(r'<GIC_SPI (\d+) IRQ_TYPE_(EDGE_RISING|LEVEL_HIGH)>',
+                        pathlib.Path(iort).read_text())]
+assert len(irq_pairs) == 129
 
 
 def cells(node, prop):
@@ -53,15 +59,7 @@ def text(node, prop):
 smmu = '/soc/iommu@15000000'
 usb = '/soc/usb@a4f8800'
 core = usb + '/usb@a400000'
-# This table's SMMUv2 node is at 0x30; assert layout rather than silently
-# accepting a different table with different node order.
-s = 0x30
-assert b[s] == 3 and struct.unpack_from('<Q', b, s + 16)[0] == 0x15000000
-count, offset = struct.unpack_from('<II', b, s + 44)
-global_offset = struct.unpack_from('<I', b, s + 40)[0]
-irq_pairs = [struct.unpack_from('<II', b, s + global_offset)]
-irq_pairs += [struct.unpack_from('<II', b, s + offset + 8 * n) for n in range(count)]
-expected = [v for irq, flags in irq_pairs for v in (0, irq - 32, 1 if flags & 1 else 4)]
+expected = [v for spi, trigger in irq_pairs for v in (0, spi, trigger)]
 assert cells(smmu, 'interrupts') == expected
 if variant in NO_SMMU or variant == 'usb-lean-nosmmu':
     assert text(smmu, 'status') == 'disabled'

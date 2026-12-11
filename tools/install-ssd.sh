@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
-# Install nixosConfigurations.dell3420 (hosts/dell3420) onto the Dell's NVMe, next to Windows. Run from the
+# Install a NixOS configuration onto the Dell's NVMe, next to Windows. Which
+# one: nixosConfigurations.$DELLIMG_CONFIG (default: example, hosts/example)
+# of this repository's flake, or of your own flake when DELLIMG_FLAKE names
+# one (a flake with this repository as its input `dellimg`; this checkout is
+# then used for that input, so uncommitted work here is what gets built).
+# DELLIMG_TAILSCALE_SECRET: a sops file with `tailscale_authkey`, installed
+# as the system's Tailscale auth key by the install stage. Run from the
 # desktop, with the laptop booted from the live stick (any entry; the NVMe
 # must be unused). Stages, each re-checking its preconditions:
 #
@@ -22,7 +28,7 @@
 #                                  the x86-built parts (kernel, device
 #                                  trees) here and copy them into its
 #                                  store, so that `nixos-rebuild switch
-#                                  --flake .#dell3420` works on the laptop
+#                                  --flake` works on the laptop
 #                                  itself (it cannot build x86 derivations;
 #                                  its checkout must be at the same commit,
 #                                  linux submodule and flake.lock included)
@@ -41,7 +47,14 @@ O=(-o ControlPath=none -o ControlMaster=no -o StrictHostKeyChecking=no -o UserKn
 r() { ssh "${O[@]}" "root@$IP" "$@"; }
 STORE="ssh-ng://root@$IP?remote-store=local?root=/mnt"
 export NIX_SSHOPTS="${O[*]}"
-FLAKE="path:$REPO"
+CONFIG=${DELLIMG_CONFIG:-example}
+if [ -n "${DELLIMG_FLAKE:-}" ]; then
+	FLAKE=$DELLIMG_FLAKE
+	FLAKE_ARGS=(--override-input dellimg "path:$REPO" --no-write-lock-file)
+else
+	FLAKE="path:$REPO"
+	FLAKE_ARGS=()
+fi
 DISK=/dev/nvme0n1
 P9_START=109856768; P9_SIZE=2097152
 P10_START=111953920; P10_SIZE=385832960
@@ -94,7 +107,7 @@ build|deploy|x86)
 	# copied; the rest builds or substitutes on the laptop, straight into
 	# /mnt's store. Which ones: every x86_64 derivation that an aarch64 one
 	# takes as input.
-	DRV=$(nix eval --raw "$FLAKE#nixosConfigurations.dell3420.config.system.build.toplevel.drvPath")
+	DRV=$(nix eval --raw "${FLAKE_ARGS[@]}" "$FLAKE#nixosConfigurations.$CONFIG.config.system.build.toplevel.drvPath")
 	x86=$(nix derivation show -r "$DRV" | python3 -I -c '
 import json, sys
 d = json.load(sys.stdin)
@@ -140,8 +153,8 @@ for s in sorted(srcs):
 		exit 0
 	fi
 	TOP=$(nix build --no-link --print-out-paths --eval-store auto --store "$STORE" \
-		--option substituters https://cache.nixos.org/ --fallback \
-		"$FLAKE#nixosConfigurations.dell3420.config.system.build.toplevel")
+		--option substituters https://cache.nixos.org/ --fallback "${FLAKE_ARGS[@]}" \
+		"$FLAKE#nixosConfigurations.$CONFIG.config.system.build.toplevel")
 	echo "$TOP" | tee "$REPO/logs/ssd-toplevel.txt"
 	if [ "$STAGE" = deploy ]; then
 		r "set -e; nix-env -p /nix/var/nix/profiles/system --set $TOP
@@ -157,9 +170,11 @@ install)
 	   ls -la /mnt/boot/EFI/dell-linux; cat /mnt/boot/EFI/dell-linux/grub.cfg"
 	# Tailscale auth key: decrypted here, piped straight to a root-only file
 	# on the SSD (never in the repo, the Nix store or the desktop's disk).
+	if [ -n "${DELLIMG_TAILSCALE_SECRET:-}" ]; then
 	SOPS_AGE_KEY_FILE=${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt} \
-	nix shell nixpkgs#sops -c sops -d --extract '["tailscale_authkey"]' "$REPO/secrets/tailscale.yaml" |
+	nix shell nixpkgs#sops -c sops -d --extract '["tailscale_authkey"]' "$DELLIMG_TAILSCALE_SECRET" |
 		r "umask 077; install -d -m 700 /mnt/var/lib/dell-tailscale; cat > /mnt/var/lib/dell-tailscale/authkey; test -s /mnt/var/lib/dell-tailscale/authkey && echo 'tailscale key in place'"
+	fi
 	# GPU zap shader + ADSP image, for when Windows cannot be mounted.
 	r "set -e; d=/mnt/var/lib/dell-firmware; install -d -m 700 \$d
 	   mkdir -p /run/wfw; mount -t ntfs3 -o ro /dev/disk/by-label/OS /run/wfw

@@ -76,24 +76,6 @@
           ];
         };
       }
-      # The author's own systems; not part of the public export
-      # (tools/export-public.sh).
-      // lib.optionalAttrs (builtins.pathExists ./hosts/dell3420) {
-        # The installed system on the SSD.
-        dell3420 = lib.nixosSystem {
-          modules = [
-            self.nixosModules.default
-            ./hosts/dell3420
-          ];
-        };
-        # The same system with its root on the boot stick.
-        dellstick = lib.nixosSystem {
-          modules = [
-            self.nixosModules.default
-            ./images/dell-stick.nix
-          ];
-        };
-      }
       // {
         # RAM-booted live image on the boot stick.
         live = imageSystem [ ./images/live.nix ];
@@ -132,7 +114,6 @@
 
       packages.x86_64-linux = {
         default = iso.system.build.isoImage;
-        dell-system = self.nixosConfigurations.dell3420.config.system.build.toplevel;
         live = self.nixosConfigurations.live.config.system.build.dellLiveImage;
         usb-test-dtb = iso.system.build.dellUsbDtb;
         boot-probe-efi = iso.system.build.dellProbeEfi;

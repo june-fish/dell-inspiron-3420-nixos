@@ -1,3 +1,3 @@
 [submodule "linux"]
 	path = linux
-	url = git@github.com:june-fish/dell-inspiron-3420-linux.git
+	url = https://github.com/june-fish/dell-inspiron-3420-linux.git

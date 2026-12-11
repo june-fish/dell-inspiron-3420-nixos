@@ -67,7 +67,7 @@ saving not yet measured. Unused clocks: dropping clk_ignore_unused hangs early.
 
 ## Installed system (internal SSD)
 
-`hosts/dell3420` (on top of the hardware module in `modules/dell-inspiron-14-3420`), installed with `tools/install-ssd.sh` (stages `format`,
+The author's own configuration (kept in a private repository, on top of the hardware module in `modules/dell-inspiron-14-3420`), installed with `tools/install-ssd.sh` (stages `format`,
 `mount`, `build`, `install`, `efi`; `deploy` updates the running system).
 Device tree `sc8180xp-dell-ssd.dtb` (native display, ADSP, Type-C, audio, NVMe x4 via ECAM). GNOME
 (GDM, no autologin; user `june`, initial password `changeme`) on msm/freedreno.

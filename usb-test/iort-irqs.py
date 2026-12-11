@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
-"""Generate the Dell SMMU interrupt override from the saved binary IORT.
+"""Generate the Dell SMMU interrupt override (dell-smmu-irqs.dtsi) from the
+machine's binary IORT.
 
 Firmware reports 128 context IRQs, with different order/flags from upstream
 SC8180X. Preserve them rather than copying another board's interrupt array.
+
+The IORT itself is the firmware's and is not in this repository; only the
+interrupt list generated from it is. To regenerate: copy the table off the
+laptop (tools/acpidump, /sys/kernel/debug/acpidump/IORT), then
+    python3 usb-test/iort-irqs.py IORT.dat > usb-test/dell-smmu-irqs.dtsi
 """
 import pathlib
 import struct
