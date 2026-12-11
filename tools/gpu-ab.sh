@@ -22,7 +22,9 @@ for v in "$@"; do
     timeout '"$secs"' dbus-run-session -- sh -c "gnome-shell --headless --virtual-monitor 1920x1080 --wayland-display gpuab >$XDG_RUNTIME_DIR/shell.log 2>&1 & sleep 12; WAYLAND_DISPLAY=gpuab kgx -e sh -c \"while :; do date; ls -la /etc; sleep 0.05; done\" >$XDG_RUNTIME_DIR/app.log 2>&1 & WAYLAND_DISPLAY=gpuab nautilus >/dev/null 2>&1 & wait" 2>/dev/null' 2>/dev/null
   f1=$(dmesg | grep -c "gpu fault.*TRANSLATION"); r1=$(dmesg | grep -c "hangcheck recover"); i1=$(irqs)
   ok=yes; grep -q "Failed to create_socket" $d/shell.log 2>/dev/null && ok=NO
-  echo "variant=$v secs=$secs faults=$((f1-f0)) recoveries=$((r1-r0)) gpu_irqs=$((i1-i0)) compositor_started=$ok"
+  iovas=$(dmesg | grep "gpu fault.*TRANSLATION" | tail -n $((f1-f0)) | grep -o "iova=[0-9a-f]*" | sed "s/iova=0*//" | sort -u | tr "\n" " ")
+  [ $((f1-f0)) -gt 0 ] || iovas=
+  echo "variant=$v secs=$secs faults=$((f1-f0)) recoveries=$((r1-r0)) gpu_irqs=$((i1-i0)) compositor_started=$ok iovas=$iovas"
   cleanup
   rm -rf $d
 done
