@@ -15,31 +15,6 @@
       ...
     }:
     let
-      pkgs = import nixpkgs {
-        localSystem = {
-          system = "x86_64-linux";
-          config = "x86_64-unknown-linux-gnu";
-        };
-        crossSystem = {
-          system = "aarch64-linux";
-          config = "aarch64-unknown-linux-gnu";
-        };
-        config = {
-          allowUnfree = true;
-          allowUnsupportedSystem = true;
-        };
-        overlays = [
-          (final: prev: {
-            ccacheWrapper = prev.ccacheWrapper.override {
-              extraConfig = ''
-                export CCACHE_DIR=/var/cache/ccache
-                export CCACHE_UMASK=007
-                export CCACHE_SLOPPINESS=random_seed
-              '';
-            };
-          })
-        ];
-      };
       # A path: flake snapshots the whole working tree. Its relative linux
       # input otherwise changes whenever docs/DTBs/menus change, invalidating
       # a multi-hour kernel build. Snapshot *only* the Linux checkout instead.
@@ -207,9 +182,8 @@
         boot-probe-efi = self.nixosConfigurations.iso.config.system.build.dellProbeEfi;
         boot-probe-grub-config = self.nixosConfigurations.iso.config.system.build.dellProbeGrubConfig;
       };
-      nixosConfigurations.dell = nixpkgs.lib.nixosSystem {
+      nixosConfigurations.dell3420 = nixpkgs.lib.nixosSystem {
         system = "aarch64-linux";
-        specialArgs = { crossPkgs = pkgs; inherit kernelSource customKernel; };
         modules = [ ./dell-system.nix ];
       };
       nixosConfigurations.dellstick = nixpkgs.lib.nixosSystem {
