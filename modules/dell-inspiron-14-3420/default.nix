@@ -21,6 +21,7 @@ in
     ./power.nix
     ./graphics.nix
     ./audio.nix
+    ./bluetooth.nix
   ];
 
   options.hardware.dell-inspiron-14-3420 = {
