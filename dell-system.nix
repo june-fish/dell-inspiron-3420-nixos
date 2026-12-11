@@ -16,7 +16,7 @@
 # been shown to keep the firmware display alive on this machine.
 { config, lib, pkgs, customKernel, kernelSource, ... }:
 let
-  usbDtbs = import ./usb-test { inherit kernelSource; };
+  usbDtbs = import ./usb-test { inherit pkgs kernelSource; };
   # Native display (msm DPU, kms_no_iommu + CMA scanout), ADSP (battery,
   # charging) and Type-C (USB3, DisplayPort alt mode): the stick's default
   # `display` entry. The root is on the NVMe, so the ADSP is no concern.
