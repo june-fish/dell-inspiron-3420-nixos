@@ -26,8 +26,14 @@
 &{/soc/rsc@18200000/regulators-1} {
 	vreg_l4c_ts: ldo4 {
 		regulator-name = "vreg_l4c_ts_vdd";
-		regulator-min-microvolt = <3300000>;
-		regulator-max-microvolt = <3300000>;
+		/*
+		 * PMIC5 PLDO steps are 1.504 V + n * 8 mV, so exactly 3.3 V does
+		 * not exist: min = max = 3300000 made regulator registration fail
+		 * with -EINVAL, and with it the whole pmc8180c regulator probe
+		 * (no L3C/L6C: USB, PCIe/Wi-Fi and SD dead; first boot 2026-12-11).
+		 */
+		regulator-min-microvolt = <3296000>;
+		regulator-max-microvolt = <3304000>;
 		regulator-initial-mode = <3>;
 	};
 };
