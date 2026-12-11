@@ -532,7 +532,16 @@ in {
   # Console and Firefox took ~110 CCU read translation faults a minute and a
   # GPU reset about every 5 minutes, each stalling the desktop (2026-12-10).
   # noubwc stops the faults (BOOT-RESULTS.md, 2026-10-12) at some bandwidth.
-  environment.sessionVariables.FD_MESA_DEBUG = "noubwc";
+  #
+  # 2026-12-11: noubwc alone does not stop them. The remaining (and, in a
+  # headless gnome-shell test, all) CCU faults are GMEM tile *loads* from
+  # linear render targets: the Adreno 680 reads from the buffer's address
+  # rounded down to 64 KiB, and faults when the page below the buffer is
+  # unmapped. sysmem (no tiling, so no tile loads) removes them: 0 faults in
+  # 6 runs against 3-13 per 70 s run in 9 runs without it, with or without
+  # noubwc (BOOT-RESULTS.md "CCU fault is a tile load reading below the
+  # buffer"). noubwc is kept until UBWC with sysmem has been looked at by eye.
+  environment.sessionVariables.FD_MESA_DEBUG = "noubwc,sysmem";
   # The gsettings overrides below never reached the session (gsd-power still
   # saw 'suspend' after 900 s and warned about suspending), so set the same
   # through the system dconf database, which GNOME always reads, for the user
