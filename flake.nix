@@ -15,6 +15,7 @@
       ...
     }:
     let
+      pkgs = nixpkgs.legacyPackages.aarch64-linux;
       # A path: flake snapshots the whole working tree. Its relative linux
       # input otherwise changes whenever docs/DTBs/menus change, invalidating
       # a multi-hour kernel build. Snapshot *only* the Linux checkout instead.
