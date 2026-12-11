@@ -15,8 +15,15 @@
       ...
     }:
     let
+      # Everything for the Dell is built for aarch64. Two package sets:
+      # - pkgs: cross-compiled on this x86_64 desktop. Used for the kernel,
+      #   the device trees and the live/iso images. cache.nixos.org has no
+      #   cross builds, so everything built from it compiles here.
+      # - dell3420 itself uses the native aarch64 set that NixOS makes from
+      #   its own nixpkgs.* options, which cache.nixos.org has. What is not
+      #   cached builds on an aarch64 machine (the Dell, see
+      #   tools/install-ssd.sh deploy).
       pkgs = import nixpkgs {
-        # system = "aarch64-linux";
         localSystem = {
           system = "x86_64-linux";
           config = "x86_64-unknown-linux-gnu";
@@ -231,7 +238,13 @@
       };
       nixosConfigurations.dell3420 = nixpkgs.lib.nixosSystem {
         system = "aarch64-linux";
-        specialArgs = { inherit pkgs kernelSource customKernel; };
+        # No pkgs here: the system uses native aarch64 packages. Only the
+        # kernel (customKernel) and the device trees (crossPkgs) are
+        # cross-built.
+        specialArgs = {
+          crossPkgs = pkgs;
+          inherit kernelSource customKernel;
+        };
         modules = [ ./dell-system.nix ];
       };
       nixosConfigurations.dellstick = nixpkgs.lib.nixosSystem {

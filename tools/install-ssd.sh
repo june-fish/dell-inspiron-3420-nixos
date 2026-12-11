@@ -18,6 +18,14 @@
 #                                  the boot default (reboot to use it:
 #                                  tools/boot-ssd-once.sh, then
 #                                  tools/dell-reboot.sh ssd)
+#   tools/install-ssd.sh x86       with the SSD system running: build only
+#                                  the x86-built parts (kernel, device
+#                                  trees) here and copy them into its
+#                                  store, so that `nixos-rebuild switch
+#                                  --flake .#dell3420` works on the laptop
+#                                  itself (it cannot build x86 derivations;
+#                                  its checkout must be at the same commit,
+#                                  linux submodule and flake.lock included)
 #
 # Disk layout (512-byte sectors; p1-p8 are firmware/Windows, never touched):
 #   p7  Windows  804864    + 109051904 (52 GiB, after the shrink)
@@ -77,8 +85,8 @@ mount)
 	   mountpoint -q /mnt/boot || mount -o umask=0077 /dev/disk/by-label/DELLBOOT /mnt/boot
 	   df -h /mnt /mnt/nix /mnt/var /mnt/home /mnt/boot"
 	;;
-build|deploy)
-	if [ "$STAGE" = deploy ]; then
+build|deploy|x86)
+	if [ "$STAGE" != build ]; then
 		r "grep -q dell.dt=ssd /proc/cmdline" || { echo "not the SSD system"; exit 1; }
 		STORE="ssh-ng://root@$IP"
 	fi
@@ -86,7 +94,7 @@ build|deploy)
 	# copied; the rest builds or substitutes on the laptop, straight into
 	# /mnt's store. Which ones: every x86_64 derivation that an aarch64 one
 	# takes as input.
-	DRV=$(nix eval --raw "$FLAKE#nixosConfigurations.dell.config.system.build.toplevel.drvPath")
+	DRV=$(nix eval --raw "$FLAKE#nixosConfigurations.dell3420.config.system.build.toplevel.drvPath")
 	x86=$(nix derivation show -r "$DRV" | python3 -I -c '
 import json, sys
 d = json.load(sys.stdin)
@@ -127,9 +135,13 @@ for s in sorted(srcs):
 		IP=$IP "$HERE/push-paths.sh" $outs $big
 	fi
 	nix copy --no-check-sigs --to "$STORE" $outs
+	if [ "$STAGE" = x86 ]; then
+		echo "x86 parts are in the Dell's store; nixos-rebuild switch on the laptop can use them"
+		exit 0
+	fi
 	TOP=$(nix build --no-link --print-out-paths --eval-store auto --store "$STORE" \
 		--option substituters https://cache.nixos.org/ --fallback \
-		"$FLAKE#nixosConfigurations.dell.config.system.build.toplevel")
+		"$FLAKE#nixosConfigurations.dell3420.config.system.build.toplevel")
 	echo "$TOP" | tee "$REPO/logs/ssd-toplevel.txt"
 	if [ "$STAGE" = deploy ]; then
 		r "set -e; nix-env -p /nix/var/nix/profiles/system --set $TOP
