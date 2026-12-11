@@ -1,6 +1,6 @@
 # Dell Inspiron 14 3420 (sc8180xp) on Linux: hardware status
 
-Updated 2026-10-15. Details and evidence for every line are in
+Updated 2026-12-11. Details and evidence for every line are in
 `BOOT-RESULTS.md`; this file is the short version.
 
 | Hardware | State | Notes |
@@ -21,6 +21,11 @@ Updated 2026-10-15. Details and evidence for every line are in
 | RTC | Works | offset from UEFI variable |
 | Battery, charging status | Works in the ADSP tree | Linux boots the ADSP itself; strings decoded (BYD, DELL 2VKW931T; firmware pads with Z/?) since kernel c94e508b |
 | USB-C port control (UCSI) | Works | with the `typec` tree the stick no longer drops off when the ADSP starts |
+| Fn hotkeys | Standard HID, key-press test pending | The keyboard controller (ENE, `hid-over-i2c 6243:0001`) sends volume/mute/brightness/media keys as a consumer-control report and the airplane key as a wireless-radio button; both land in the keyboard's evdev node. A vendor report (0xFF00) reaches hidraw only. No keyboard backlight on this model. See `logs/hardware-survey.md` |
+| Embedded controller | Reachable from user space (`dell-ec`), no kernel driver | Second interface of the ENE controller: I2C 0x70 on ACPI `IC10` (`i2c@a84000`, `usb-test/ec`). Same protocol as the Yoga C630 EC. RAM read/write, the "OS present" flag and Windows' screen-off/on notifications work; its RAM holds no battery data (battery is on the PMIC side) and its SMBus bridge has nothing behind it |
+| Fingerprint reader, WWAN, SLPI sensors, HDMI | Not fitted | Windows never enumerated any of them on this unit (SYSTEM hive); the Goodix fingerprint driver in the driver store is for an optional part |
+| Hardware video codec (Venus) | No driver | sm8150/sc8180x generation is not supported by mainline venus/iris; a port, not bring-up |
+| TPM 2.0 (firmware TPM) | No driver | ACPI TPM2 start method 9 in TrustZone; nothing in mainline speaks it and the machine boots with `acpi=off` |
 | Lid switch | Works | TLMM 121 (PDC pin 89); needed the PDC dual-edge errata in pinctrl-sc8180x; wakes from s2idle |
 | Power key | Works | KEY_POWER on press/release; reboots still come back with its driver loaded |
 | Bluetooth | Not working | QCA6390's BT half (Windows: Hastings UART driver) on uart13, BT_EN TLMM 170 (WLAN_EN is 169: never request it). Raising 170 at runtime leaves the chip's TX low; SMPS votes hang the boot |
