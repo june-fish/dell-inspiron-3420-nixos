@@ -505,16 +505,20 @@ in {
   services.openssh.enable = true;
   # Suspend (s2idle) works through systemd undocked and docked, with the
   # dock monitor kept (core.sleep_keep_on=mdss_gdsc above), RTC, power key
-  # and lid wakes. The lid is still ignored while docked (the machine stays
-  # up on the dock); undocked, closing it suspends. GNOME's idle suspend
-  # stays off (dconf below).
+  # and lid wakes. It is OFF for now (2026-12-11): the laptop slept
+  # with the lid closed and dropped off the tailnet during unattended
+  # remote work. The lid is ignored everywhere and suspend is refused
+  # (AllowSuspend = no also stops GNOME's menu and idle suspend). GNOME's
+  # idle suspend stays off as well (dconf below). To bring suspend back:
+  # HandleLidSwitch/HandleLidSwitchExternalPower = "suspend", AllowSuspend
+  # = "yes".
   services.logind.settings.Login = {
-    HandleLidSwitch = "suspend";
-    HandleLidSwitchExternalPower = "suspend";
+    HandleLidSwitch = "ignore";
+    HandleLidSwitchExternalPower = "ignore";
     HandleLidSwitchDocked = "ignore";
   };
   systemd.sleep.settings.Sleep = {
-    AllowSuspend = "yes";
+    AllowSuspend = "no";
     SuspendState = "freeze";
     AllowHibernation = "no";
     AllowHybridSleep = "no";
