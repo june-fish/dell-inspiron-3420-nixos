@@ -7,37 +7,18 @@
  *   -> audio/sc8180xp-dell-audio-codec.dts  SLIMbus + WCD9340, 11 more streams
  *   -> this file                            WSA881x x2 (no new DMA device)
  *
- * ---- evidence and assumptions ------------------------------------------------
- * Windows drives two speaker amplifiers through the codec, with speaker
- * protection (current/voltage feedback): qcauddev8180.inf [AUDDReg_CLS_8180]
- * "SlaveInfo" 2 and "SwrSleep" (SoundWire), [AUDDReg_Common_8180]
- * SpkrProt* keys, Speaker_cal.acdb device "SPEAKER_VI", and the stereo
- * speaker endpoint in qcaudminiportcls_extension8180.inf:68-76. No amplifier
- * has an I2C/I2S node or a GPIO of its own anywhere in the DSDT (AUDD has one
- * GPIO, the codec reset). On the WCD934x reference design that is a pair of
- * WSA881x on the codec's SoundWire master with their shutdown pins on codec
- * GPIOs, exactly what the Yoga C630 has.
- * NOT VERIFIED, cannot be read from ACPI or the INFs:
- *   - part: WSA8810 (sdw10217201000) or WSA8815 (sdw10217211000);
- *   - the two SoundWire unique IDs (DB845c: 1 and 2; Yoga C630: 3 and 4);
- *   - which codec GPIOs drive the shutdown pins, and their polarity.
- * The values below are the Yoga C630's (sdm850-lenovo-yoga-c630.dts:978-996).
- *
- * How to find the real values with this tree booted (read-only):
- *   ls /sys/bus/soundwire/devices
- * The driver binds to the two DT entries even before a chip answers, and its
- * probe releases the shutdown pins. A chip that then enumerates with an ID
- * that is not in the DT gets its own device, named with its real ID:
- *   sdw:0:0:0217:2110:00:3  -> controller 0, link 0, mfg 0217, part 2110,
- *                              class 00, unique ID 3 (soundwire/slave.c:51)
- * (qcom.c qcom_swrm_enumerate -> sdw_slave_add). So:
- *   only the two DT names, and "status" attached   -> values are right
- *   extra entries with other part/unique numbers   -> put those in the DT
- *   nothing attaches (dmesg: wsa881x ... timeout)   -> shutdown GPIO number or
- *        polarity is wrong: try GPIO_ACTIVE_HIGH, then other wcdgpio indices
- *        (the codec has 5: gpio-wcd934x.c WCD934X_NPINS)
- * Each device directory has "status" (Attached/UNATTACHED) and
- * "device_number" files; also dmesg | grep -iE 'soundwire|wsa881x'.
+ * ---- what is there (measured 2026-12-11, logs/speakers.md) ----------------
+ * Two WSA8815 (SoundWire ID mfg 0x0217 part 0x2110, "sdw10217211000") on the
+ * codec's SoundWire master, read from the master's enumerator with one
+ * amplifier released at a time:
+ *   codec GPIO 1 high -> unique ID 4
+ *   codec GPIO 2 high -> unique ID 3
+ * (shutdown lines active low). Their 1.8 V supply is L14E, see
+ * sc8180xp-dell-audio-codec.dts. Windows: qcauddev8180.inf "SlaveInfo" 2,
+ * SpkrProt* keys, Speaker_cal.acdb "SPEAKER_VI".
+ * NOT VERIFIED: which amplifier is the left speaker. The names below follow
+ * the Yoga C630 (ID 3 = left); swap the two sound-name-prefix values if a
+ * balance test says otherwise.
  *
  * ---- routing playback to the speakers (after the IDs are right) --------------
  * UCM: the control names are those of alsa-ucm-conf's
@@ -75,7 +56,7 @@
 	left_spkr: speaker@0,3 {
 		compatible = "sdw10217211000";
 		reg = <0 3>;
-		powerdown-gpios = <&wcdgpio 1 GPIO_ACTIVE_LOW>;
+		powerdown-gpios = <&wcdgpio 2 GPIO_ACTIVE_LOW>;
 		#thermal-sensor-cells = <0>;
 		sound-name-prefix = "SpkrLeft";
 		#sound-dai-cells = <0>;
@@ -84,7 +65,7 @@
 	right_spkr: speaker@0,4 {
 		compatible = "sdw10217211000";
 		reg = <0 4>;
-		powerdown-gpios = <&wcdgpio 2 GPIO_ACTIVE_LOW>;
+		powerdown-gpios = <&wcdgpio 1 GPIO_ACTIVE_LOW>;
 		#thermal-sensor-cells = <0>;
 		sound-name-prefix = "SpkrRight";
 		#sound-dai-cells = <0>;
