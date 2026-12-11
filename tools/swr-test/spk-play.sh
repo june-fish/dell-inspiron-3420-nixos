@@ -2,7 +2,9 @@
 # spk-play.sh [SCALE%] [RXVOL] [PAVOL] : quiet 440 Hz tone on each speaker in
 # turn (speaker-test, one pass, about 6 s), with the amplifiers' state before,
 # during and after. Defaults are very quiet: 5 % amplitude, digital -30 dB
-# (54 of 0..124, 84 = 0 dB), analog gain at minimum (0 of 0..12).
+# (54 of 0..124, 84 = 0 dB). The amplifier driver sets the analog gain to
+# +12 dB whenever the amplifier powers up, so PAVOL (0..12, 1.5 dB steps,
+# default 0 = lowest) is written one second into the tone.
 # Run as root on the laptop, with nothing else playing.
 export PATH=/run/current-system/sw/bin
 scale=${1:-5} rx=${2:-54} pa=${3:-0}
@@ -23,14 +25,14 @@ c 'RX INT7_1 MIX1 INP0' RX1; c 'RX INT8_1 MIX1 INP0' RX2
 c 'COMP7 Switch' 1; c 'COMP8 Switch' 1
 for s in SpkrLeft SpkrRight; do
   c "$s COMP Switch" 1; c "$s BOOST Switch" 1; c "$s DAC Switch" 1; c "$s VISENSE Switch" 0
-  c "$s PA Volume" $pa
 done
 c 'RX7 Digital Volume' $rx; c 'RX8 Digital Volume' $rx
 dmesg -C
 state before
 speaker-test -D plughw:0,0 -c 2 -r 48000 -t sine -f 440 -S $scale -l 1 > /tmp/spk-test.out 2>&1 &
 p=$!
-sleep 2.5; state "playing (first channel)"
+sleep 1; c "SpkrLeft PA Volume" $pa; c "SpkrRight PA Volume" $pa
+sleep 1.5; state "playing (first channel)"
 grep -A12 "^state" /proc/asound/card0/pcm0p/sub0/status 2>/dev/null | grep -E "state|hw_ptr|avail " | tr '\n' ' '; echo
 wait $p; echo "speaker-test exit: $?"; grep -i -E "error|xrun|unable|fail" /tmp/spk-test.out | head -5
 state after
