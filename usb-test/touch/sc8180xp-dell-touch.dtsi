@@ -23,6 +23,21 @@
  * Appended to the decompiled ssd tree: path references and numeric
  * constants only (IRQ_TYPE_LEVEL_LOW 8, GPIO_ACTIVE_LOW 1, HPM 3).
  */
+/*
+ * Supplies (2026-12-11). Both rails are off after boot and belong to the AOP
+ * (direct SPMI writes return EPERM), so they are voted through RPMh.
+ *
+ * LDO4_C must be requested at exactly 3.300 V, the value Windows votes:
+ *  - a 3.296-3.304 V request is never acknowledged by the AOP; rpmh_write
+ *    times out and the stuck requests block both active TCSes, so every
+ *    later RPMh request hangs (ADSP power domain, display start);
+ *  - mainline's PMIC5 PLDO table steps 8 mV from 1.504 V, where 3.300 V does
+ *    not exist: min = max = 3300000 fails regulator registration there and
+ *    takes the whole pmc8180c regulator probe with it (no USB/PCIe/SD).
+ * So this needs the dellimg kernel's 4 mV PLDO selectors (dellimg-linux
+ * 06f1813ab050). With them both rails enable and the controller answers
+ * (hid-multitouch 1FD2:B005, 315 x 170 mm).
+ */
 &{/soc/rsc@18200000/regulators-1} {
 	vreg_l4c_ts: ldo4 {
 		regulator-name = "vreg_l4c_ts_vdd";

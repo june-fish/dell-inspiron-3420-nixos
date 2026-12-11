@@ -45,6 +45,12 @@ in
     # with one empty port; a suspended port wakes on hotplug).
     "usbcore.autosuspend=2"
     "msm.separate_gpu_kms=1"
+    # 64 KiB-aligned GPU addresses: on the Adreno 680 a GMEM tile load reads
+    # from the 64 KiB block the render target starts in; with page-aligned
+    # buffers that is partly below the buffer and raised CCU translation
+    # faults and GPU recoveries (BOOT-RESULTS.md, 2026-12-11). dellimg kernel
+    # parameter; covers GL (kernel-allocated addresses), not Vulkan.
+    "msm.gem_iova_align=65536"
     # Loaded by dell-gpu-firmware (firmware.nix) once the Windows-only
     # firmware is in place.
     "modprobe.blacklist=msm,qcom_q6v5_pas"
