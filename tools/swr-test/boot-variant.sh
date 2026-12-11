@@ -17,7 +17,8 @@ old=$(ssh "${O[@]}" "root@$ip" 'set -e; cd /boot/EFI/dell-linux
   cp current.dtb current-spk-good.dtb; cp /root/variant.dtb current.dtb; touch deadman; sync
   cmp -s current.dtb /root/variant.dtb; cat /proc/sys/kernel/random/boot_id') || exit 1
 echo "variant installed; old boot $old"
-ssh "${O[@]}" "root@$ip" 'sync; echo b > /proc/sysrq-trigger' >/dev/null 2>&1
+# The reset cuts the connection without closing it: do not wait for ssh.
+timeout 10 ssh "${O[@]}" "root@$ip" 'sync; echo b > /proc/sysrq-trigger' >/dev/null 2>&1
 end=$((SECONDS+600)); new=
 while [ $SECONDS -lt $end ]; do
   sleep 10
@@ -28,4 +29,7 @@ while [ $SECONDS -lt $end ]; do
 done
 [ -n "$new" ] || { echo "NO NEW BOOT SEEN"; exit 1; }
 ssh "${O[@]}" "root@$ip" 'cd /boot/EFI/dell-linux && cp current-spk-good.dtb current.dtb && rm -f deadman current-spk-good.dtb && sync && echo "restored current.dtb"
-  echo "variant tree running: $(cmp -s /sys/firmware/fdt /root/variant.dtb && echo yes || echo NO)"; grep -o "init=[^ ]*" /proc/cmdline | cut -c1-60; grep pending grubenv; grep CmaTotal /proc/meminfo; echo 2 > /sys/class/backlight/backlight/brightness'
+  grep -o "init=[^ ]*" /proc/cmdline | cut -c1-60; grep pending grubenv; grep CmaTotal /proc/meminfo; echo 2 > /sys/class/backlight/backlight/brightness'
+# Whether the variant is what booted (GRUB falls back to `previous` when it
+# fails) has to be checked by the caller on a node the variant adds:
+# /sys/firmware/fdt never compares equal to the file (the bootloader edits it).
