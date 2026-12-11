@@ -524,6 +524,11 @@ in {
   # which faults (CCU read translation faults) and garbles GNOME Web,
   # Settings and other GTK 4 apps. Its GL renderer on freedreno is clean.
   environment.sessionVariables.GSK_RENDERER = "ngl";
+  # Freedreno's UBWC (compressed buffers) still faults: gnome-shell, GNOME
+  # Console and Firefox took ~110 CCU read translation faults a minute and a
+  # GPU reset about every 5 minutes, each stalling the desktop (2026-12-10).
+  # noubwc stops the faults (BOOT-RESULTS.md, 2026-10-12) at some bandwidth.
+  environment.sessionVariables.FD_MESA_DEBUG = "noubwc";
   # The gsettings overrides below never reached the session (gsd-power still
   # saw 'suspend' after 900 s and warned about suspending), so set the same
   # through the system dconf database, which GNOME always reads, for the user
