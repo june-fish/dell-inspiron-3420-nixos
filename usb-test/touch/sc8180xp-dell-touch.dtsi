@@ -24,17 +24,38 @@
  * constants only (IRQ_TYPE_LEVEL_LOW 8, GPIO_ACTIVE_LOW 1, HPM 3).
  */
 /*
- * No regulator nodes for LDO4_C / LDO12_E (2026-12-11): a vote for LDO4_C
- * through RPMh is never acknowledged by the AOP (rpmh_write times out after
- * 10 s) and the stuck request then blocks every later active-state RPMh
- * request: the ADSP's power domain never comes up (modprobe qcom_q6v5_pas
- * hangs in rpmhpd_power_on), so no battery, no display start. Requested
- * were 3.296-3.304 V (exactly 3.300 V is not on the Linux driver's 8 mV
- * grid; min = max = 3300000 fails registration and takes the whole
- * pmc8180c regulator probe with it). The firmware leaves LDO4_C off
- * (EN_CTL 0x4346 = 0, VSET 3300 mV), so the controller is unpowered and
- * this node does not probe yet. See BOOT-RESULTS.md.
+ * Supplies (2026-12-11). Both rails are off after boot and belong to the AOP
+ * (direct SPMI writes return EPERM), so they are voted through RPMh.
+ *
+ * LDO4_C must be requested at exactly 3.300 V, the value Windows votes:
+ *  - a 3.296-3.304 V request is never acknowledged by the AOP; rpmh_write
+ *    times out and the stuck requests block both active TCSes, so every
+ *    later RPMh request hangs (ADSP power domain, display start);
+ *  - mainline's PMIC5 PLDO table steps 8 mV from 1.504 V, where 3.300 V does
+ *    not exist: min = max = 3300000 fails regulator registration there and
+ *    takes the whole pmc8180c regulator probe with it (no USB/PCIe/SD).
+ * So this needs the dellimg kernel's 4 mV PLDO selectors (dellimg-linux
+ * 06f1813ab050). With them both rails enable and the controller answers
+ * (hid-multitouch 1FD2:B005, 315 x 170 mm).
  */
+&{/soc/rsc@18200000/regulators-1} {
+	vreg_l4c_ts: ldo4 {
+		regulator-name = "vreg_l4c_ts_vdd";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-initial-mode = <3>;
+	};
+};
+
+&{/soc/rsc@18200000/regulators-2} {
+	vreg_l12e_ts: ldo12 {
+		regulator-name = "vreg_l12e_ts_vio";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		regulator-initial-mode = <3>;
+	};
+};
+
 &{/soc/pinctrl@3100000} {
 	ts_i2c1_active: ts-i2c1-active-state {
 		pins = "gpio114", "gpio115";
@@ -75,6 +96,8 @@
 
 		interrupts-extended = <&{/soc/pinctrl@3100000} 122 8>;
 		reset-gpios = <&{/soc/pinctrl@3100000} 54 1>;
+		vdd-supply = <&vreg_l4c_ts>;
+		vddl-supply = <&vreg_l12e_ts>;
 		post-power-on-delay-ms = <10>;
 		post-reset-deassert-delay-ms = <100>;
 

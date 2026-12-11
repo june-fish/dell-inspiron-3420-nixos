@@ -1079,8 +1079,9 @@ DTS
   test "$(fdtget -t s $c /soc/geniqup@8c0000/i2c@884000 status)" = okay
   ! fdtget $c /soc/geniqup@8c0000/i2c@884000 interconnects 2>/dev/null
   test "$(fdtget -t x $c /soc/geniqup@8c0000/i2c@884000/touchscreen@34 reg)" = 34
-  # LDO4_C must not be voted through RPMh (see the touch dtsi).
-  ! fdtget $c /soc/rsc@18200000/regulators-1/ldo4 regulator-name 2>/dev/null
+  # LDO4_C: exactly 3.300 V or the AOP never answers (see the touch dtsi).
+  test "$(fdtget -t i $c /soc/rsc@18200000/regulators-1/ldo4 regulator-min-microvolt)" = 3300000
+  test "$(fdtget -t i $c /soc/rsc@18200000/regulators-1/ldo4 regulator-max-microvolt)" = 3300000
   test "$(fdtget -t s $c /soc/spmi@c440000/pmic@4/temp-alarm@2400 status)" = okay
   fdtget $c /thermal-zones/pmc8180c-thermal thermal-sensors >/dev/null
   fdtget -t s $c /soc/interconnect@18321000 compatible | grep -q qcom,sc8180x-osm-l3
