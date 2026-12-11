@@ -9,7 +9,7 @@
 # CPU frequency and interconnect bandwidth changes. Works on the charger.
 export PATH=/run/current-system/sw/bin
 L=${1:-x}; W=${2:-30}; O=/var/log/power-idle-$L.txt; D=/sys/kernel/debug; T=$D/tracing
-EV="irq/irq_handler_entry timer/timer_expire_entry timer/hrtimer_expire_entry sched/sched_wakeup power/cpu_frequency interconnect/icc_set_bw"
+EV="irq/irq_handler_entry timer/timer_expire_entry timer/hrtimer_expire_entry sched/sched_wakeup power/cpu_frequency interconnect/icc_set_bw workqueue/workqueue_execute_start"
 sleep 20
 snap() {
   cat /proc/interrupts > /tmp/pi-int.$1
@@ -34,6 +34,7 @@ echo "-- irq deltas /s (>=0.5/s)"
 awk -v W=$W 'NR==FNR{ if ($1 ~ /:$/) {s=0; for(i=2;i<=9;i++) s+=$i; a[$1]=s}; next} $1 ~ /:$/ {s=0; for(i=2;i<=9;i++) s+=$i; d=(s-a[$1])/W; if (d>=0.5) {n=""; for(i=10;i<=NF;i++) n=n" "$i; printf "%8.1f/s %s%s\n", d, $1, n}}' /tmp/pi-int.a /tmp/pi-int.b | sort -rn | head -20
 echo "-- timers/s:"; grep ' timer_expire_entry' /tmp/pi-trace | grep -o 'function=[^ ]*' | sort | uniq -c | sort -rn | awk -v W=$W '{printf "%7.1f/s %s\n", $1/W, $2}' | head -12
 echo "-- hrtimers/s:"; grep hrtimer_expire_entry /tmp/pi-trace | grep -o 'function=[^ ]*' | sort | uniq -c | sort -rn | awk -v W=$W '{printf "%7.1f/s %s\n", $1/W, $2}' | head -8
+echo "-- work items/s:"; grep workqueue_execute_start /tmp/pi-trace | grep -o 'function [^ ]*' | sort | uniq -c | sort -rn | awk -v W=$W '{printf "%7.1f/s %s\n", $1/W, $2}' | head -12
 echo "-- wakeups/s by task:"; grep sched_wakeup /tmp/pi-trace | grep -o 'comm=[^ ]*' | sort | uniq -c | sort -rn | awk -v W=$W '{printf "%7.1f/s %s\n", $1/W, $2}' | head -25
 echo "-- total wakeups/s: $(( $(grep -c sched_wakeup /tmp/pi-trace) / W ))"
 echo "-- cpu_frequency events: $(grep -c 'cpu_frequency:' /tmp/pi-trace); per cpu4 state changes:"; grep 'cpu_frequency:' /tmp/pi-trace | grep 'cpu_id=4' | awk '{print $(NF-1)}' | sort | uniq -c | sort -rn | head -8
