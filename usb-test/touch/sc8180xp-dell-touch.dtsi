@@ -1,0 +1,92 @@
+/*
+ * Touchscreen: DSDT \_SB.TSC1 (logs/acpi-tables, dumped 2026-12-10 with
+ * tools/acpidump). _CID PNP0C50 (HID over I2C), two panel options picked by
+ * the firmware byte TPLF (COMP region 0x85FF000D):
+ *   TPLF 1: ELAN900C at 0x10, HID descriptor register 0x0001
+ *   TPLF 2: MELF0410 at 0x34, HID descriptor register 0x0000
+ * This unit has the Melfas panel: Windows' SYSTEM hive enumerated
+ * HID\MELF0410&Col01/Col02 and never ELAN900C.
+ *
+ * Bus: \_SB.I2C2 = QCOM0411 at 0x00884000, GIC SPI 602, clock
+ * gcc_qupv3_wrap0_s1_clk, i.e. upstream i2c1; 400 kHz. PEP0 I2C2 D0:
+ * TLMMGPIO 0x72/0x73 function 1, pull-up, 2 mA.
+ * Interrupt: GpioInt Level ActiveLow TLMM 122. _CRS also lists a GpioIo
+ * output on TLMM 140 that no PEP sequence drives; left alone.
+ * Power (PEP0 LPXG, the MELF0410 sequence; LPXC is ELAN's):
+ *   D0: TLMM 54 low; LDO4_C 3.3 V; LDO12_E 1.8 V; 10 ms; TLMM 54 high;
+ *       10 ms; TLMM 122 input, no pull.
+ *   D3: TLMM 122 pull-down; 2 ms; LDO12_E off; TLMM 54 low; 2 ms; LDO4_C off.
+ * So TLMM 54 is an active-low reset. No other ACPI device votes LDO4_C or
+ * LDO12_E, so i2c-hid-of owns both rails. The reset delay is longer than
+ * Windows' 10 ms to leave the controller time before the descriptor read.
+ *
+ * Appended to the decompiled ssd tree: path references and numeric
+ * constants only (IRQ_TYPE_LEVEL_LOW 8, GPIO_ACTIVE_LOW 1, HPM 3).
+ */
+&{/soc/rsc@18200000/regulators-1} {
+	vreg_l4c_ts: ldo4 {
+		regulator-name = "vreg_l4c_ts_vdd";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-initial-mode = <3>;
+	};
+};
+
+&{/soc/rsc@18200000/regulators-2} {
+	vreg_l12e_ts: ldo12 {
+		regulator-name = "vreg_l12e_ts_vio";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		regulator-initial-mode = <3>;
+	};
+};
+
+&{/soc/pinctrl@3100000} {
+	ts_i2c1_active: ts-i2c1-active-state {
+		pins = "gpio114", "gpio115";
+		function = "qup1";
+		bias-pull-up;
+		drive-strength = <2>;
+	};
+
+	ts_int_default: ts-int-default-state {
+		pins = "gpio122";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	ts_reset_default: ts-reset-default-state {
+		pins = "gpio54";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+};
+
+&{/soc/geniqup@8c0000/i2c@884000} {
+	/* Interconnect providers are disabled; a consumer would wait forever. */
+	/delete-property/ interconnects;
+	/delete-property/ interconnect-names;
+
+	clock-frequency = <400000>;
+	pinctrl-0 = <&ts_i2c1_active>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	touchscreen@34 {
+		compatible = "hid-over-i2c";
+		reg = <0x34>;
+		hid-descr-addr = <0x0>;
+
+		interrupts-extended = <&{/soc/pinctrl@3100000} 122 8>;
+		reset-gpios = <&{/soc/pinctrl@3100000} 54 1>;
+		vdd-supply = <&vreg_l4c_ts>;
+		vddl-supply = <&vreg_l12e_ts>;
+		post-power-on-delay-ms = <10>;
+		post-reset-deassert-delay-ms = <100>;
+
+		pinctrl-0 = <&ts_int_default>, <&ts_reset_default>;
+		pinctrl-names = "default";
+	};
+};

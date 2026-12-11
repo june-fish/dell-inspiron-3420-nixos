@@ -1073,7 +1073,13 @@ DTS
   cat ${./cpubw}/sc8180xp-dell-cpubw.dtsi >> ssd.dts
   # PMIC ADCs, die temperature alarms and thermal zones (usb-test/pmic-adc).
   cat ${./pmic-adc}/sc8180xp-dell-pmic-adc.dtsi >> ssd.dts
+  # Melfas MELF0410 touchscreen on i2c1 (usb-test/touch, ACPI \_SB.TSC1).
+  cat ${./touch}/sc8180xp-dell-touch.dtsi >> ssd.dts
   dtc -q -I dts -O dtb -o $c ssd.dts
+  test "$(fdtget -t s $c /soc/geniqup@8c0000/i2c@884000 status)" = okay
+  ! fdtget $c /soc/geniqup@8c0000/i2c@884000 interconnects 2>/dev/null
+  test "$(fdtget -t x $c /soc/geniqup@8c0000/i2c@884000/touchscreen@34 reg)" = 34
+  test "$(fdtget -t s $c /soc/rsc@18200000/regulators-1/ldo4 regulator-name)" = vreg_l4c_ts_vdd
   test "$(fdtget -t s $c /soc/spmi@c440000/pmic@4/temp-alarm@2400 status)" = okay
   fdtget $c /thermal-zones/pmc8180c-thermal thermal-sensors >/dev/null
   fdtget -t s $c /soc/interconnect@18321000 compatible | grep -q qcom,sc8180x-osm-l3
