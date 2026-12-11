@@ -165,6 +165,12 @@
                 # blacklisted in the display test entry) it only touches
                 # hardware when loaded by hand: modprobe dispcc_sm8250.
                 SM_DISPCC_8250 = mkForce module;
+                # The GPU SMMU (built in) waits for the GPU clock controller's
+                # GDSC. As a module loaded from the root fs it arrives after
+                # the 10 s deferred-probe timeout: arm-smmu 2ca0000 fails with
+                # -110 and the Adreno never probes (first 7.4 boots,
+                # 2026-12-11; nixpkgs' default flipped from y to m).
+                SM_GPUCC_8150 = yes;
                 SYSFB_SIMPLEFB = yes;
                 FB = yes;
                 FB_EFI = yes;
