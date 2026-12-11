@@ -143,6 +143,12 @@ in {
     # with one empty port; a suspended port wakes on hotplug).
     "usbcore.autosuspend=2"
     "msm.separate_gpu_kms=1"
+    # 64 KiB-aligned GPU addresses: on the Adreno 680 a GMEM tile load reads
+    # from the 64 KiB block the render target starts in; with page-aligned
+    # buffers that is partly below the buffer and raised CCU translation
+    # faults and GPU recoveries (BOOT-RESULTS.md, 2026-12-11). dellimg kernel
+    # parameter; covers GL (kernel-allocated addresses), not Vulkan.
+    "msm.gem_iova_align=65536"
     "modprobe.blacklist=msm,qcom_q6v5_pas"
     # Native display: msm scans out from CMA without the SMMU. 256M ran out
     # on a 4K monitor (USB-C to HDMI, 2026-12-10): each 3840x2160 scanout
@@ -533,15 +539,16 @@ in {
   # GPU reset about every 5 minutes, each stalling the desktop (2026-12-10).
   # noubwc stops the faults (BOOT-RESULTS.md, 2026-10-12) at some bandwidth.
   #
-  # 2026-12-11: noubwc alone does not stop them. The remaining (and, in a
-  # headless gnome-shell test, all) CCU faults are GMEM tile *loads* from
-  # linear render targets: the Adreno 680 reads from the buffer's address
-  # rounded down to 64 KiB, and faults when the page below the buffer is
-  # unmapped. sysmem (no tiling, so no tile loads) removes them: 0 faults in
-  # 6 runs against 3-13 per 70 s run in 9 runs without it, with or without
-  # noubwc (BOOT-RESULTS.md "CCU fault is a tile load reading below the
-  # buffer"). noubwc is kept until UBWC with sysmem has been looked at by eye.
-  environment.sessionVariables.FD_MESA_DEBUG = "noubwc,sysmem";
+  # 2026-12-11: UBWC was not the cause. The CCU faults are GMEM tile loads:
+  # the Adreno 680 touches the start of the 64 KiB block that holds the
+  # render target's first bytes, and faults when nothing is mapped there
+  # (the kernel handed out page-aligned addresses). Fixed in the kernel with
+  # msm.gem_iova_align=65536 (boot.kernelParams above): 0 faults in 11 runs
+  # of tools/gpu-ab.sh against 1-13 per run without it. FD_MESA_DEBUG=sysmem
+  # also avoids them (no tile loads) and is the fallback if the parameter
+  # ever has to go. noubwc is kept only because nobody has looked at UBWC
+  # output by eye since; it made no difference to the fault counts.
+  environment.sessionVariables.FD_MESA_DEBUG = "noubwc";
   # The gsettings overrides below never reached the session (gsd-power still
   # saw 'suspend' after 900 s and warned about suspending), so set the same
   # through the system dconf database, which GNOME always reads, for the user
