@@ -7,7 +7,7 @@
  *   -> audio/sc8180xp-dell-audio-codec.dts  SLIMbus + WCD9340, 11 more streams
  *   -> this file                            WSA881x x2 (no new DMA device)
  *
- * ---- what is there (measured 2026-12-11, logs/speakers.md) ----------------
+ * ---- what is there (measured 2026-12-11) ----------------
  * Two WSA8815 (SoundWire ID mfg 0x0217 part 0x2110, "sdw10217211000") on the
  * codec's SoundWire master, read from the master's enumerator with one
  * amplifier released at a time:

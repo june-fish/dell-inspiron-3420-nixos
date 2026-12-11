@@ -37,8 +37,8 @@
  *   num-lanes 2, Gen3: link up, 664 MB/s   <- used here
  *   num-lanes 4:       "Device found, but not active"
  * A guess at lanes 3-4 (register blocks at +0x1000..+0x17ff, programmed with
- * the same per-lane tables) did not train either; the dump in
- * logs/pcie2-phy-0x1c1d000-dump.txt shows those blocks repeating every 0x80
+ * the same per-lane tables) did not train either; a dump of
+ * the PHY at 0x1c1d000 shows those blocks repeating every 0x80
  * and 0x40 bytes, so they are probably not ordinary lane blocks. ACPI has no
  * PCIe PHY tables: Windows uses the link exactly as firmware set it up.
  * Lanes 2-3 need PHY work that has no public reference (the vendor's

@@ -10,3 +10,4 @@ tools/*/Module.symvers
 tools/*/modules.order
 gcroots/
 result-*
+.ssd-toplevel

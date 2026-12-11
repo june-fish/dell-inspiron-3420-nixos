@@ -8,7 +8,7 @@
  *
  * On the bus: the ENE controller's command interface at 0x70 (DSDT
  * \_SB.IC10.ENE9, 400 kHz). No client node: it is used from user space
- * through i2c-dev until a driver exists (logs/hardware-survey.md).
+ * through i2c-dev until a driver exists.
  *   read RAM:  write 02 B0 <reg> 00 00 00, then write 01 / read 6 bytes
  *   write RAM: write 02 B1 <reg> <val> 00 00
  *

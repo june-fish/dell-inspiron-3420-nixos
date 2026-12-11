@@ -8,7 +8,7 @@ let
   cfg = config.dellLive;
   usbDtbs = import ../usb-test { inherit pkgs kernelSource; };
   # The one configuration that enumerated a keyboard with the panel alive
-  # (USB-A since dellboot25, Type-C since the first live boots). See BOOT-RESULTS.md.
+  # (USB-A since dellboot25, Type-C since the first live boots).
   dtbName = "sc8180xp-dell-thermal.dtb";
   grubEfi = config.system.build.dellLiveEfi;
   kernel = config.boot.kernelPackages.kernel;

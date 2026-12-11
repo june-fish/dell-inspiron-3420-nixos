@@ -11,7 +11,7 @@
  *
  * Unverified assumptions: the upstream zap-shader carve-out at 0x98715000
  * suits this board's memory map, and the adreno SMMU works under this
- * firmware's hypervisor (the apps SMMU does not, see BOOT-RESULTS.md).
+ * firmware's hypervisor (the apps SMMU does not).
  */
 #include "kbd/sc8180xp-dell-kbd.dts"
 

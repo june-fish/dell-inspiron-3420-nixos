@@ -10,7 +10,7 @@
 #   dell-ec screen-off        reg 0x0C |= 0x04, Windows' modern-standby
 #   dell-ec screen-on         reg 0x0C |= 0x08   "screen off/on" notifications
 #   dell-ec event             fetch the next EC event (command 0x84)
-# Findings so far: logs/hardware-survey.md.
+# Findings so far: STATUS.md, "Embedded controller".
 set -eu
 bus=
 for a in /sys/bus/i2c/devices/i2c-*; do

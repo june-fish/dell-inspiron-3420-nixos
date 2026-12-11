@@ -125,8 +125,8 @@ for k, v in d.items():
             need.add(i + "^" + ",".join(outs))
 print("\n".join(sorted(need)))')
 	echo "x86-built inputs:"; echo "$x86"
-	# cache.example.org times out now and then; do not let that stop a build.
-	# At most 16 build threads on the desktop (2026-10-26): one
+	# A slow extra binary cache must not stop a build: cache.nixos.org only.
+	# At most 16 build threads on the desktop: one
 	# derivation at a time, 16 cores for it.
 	outs=$(nix build --no-link --print-out-paths --option substituters https://cache.nixos.org/ --fallback \
 		--option max-jobs 1 --option cores 16 $x86)
@@ -155,7 +155,7 @@ for s in sorted(srcs):
 	TOP=$(nix build --no-link --print-out-paths --eval-store auto --store "$STORE" \
 		--option substituters https://cache.nixos.org/ --fallback "${FLAKE_ARGS[@]}" \
 		"$FLAKE#nixosConfigurations.$CONFIG.config.system.build.toplevel")
-	echo "$TOP" | tee "$REPO/logs/ssd-toplevel.txt"
+	echo "$TOP" | tee "$REPO/.ssd-toplevel"
 	if [ "$STAGE" = deploy ]; then
 		r "set -e; nix-env -p /nix/var/nix/profiles/system --set $TOP
 		   $TOP/bin/switch-to-configuration boot
@@ -163,7 +163,7 @@ for s in sorted(srcs):
 	fi
 	;;
 install)
-	TOP=$(cat "$REPO/logs/ssd-toplevel.txt")
+	TOP=$(cat "$REPO/.ssd-toplevel")
 	r "set -e; mountpoint -q /mnt/boot && mountpoint -q /mnt/nix || { echo 'run the mount stage'; exit 1; }
 	   test -e /mnt$TOP/init
 	   nixos-install --root /mnt --system $TOP --no-root-passwd --no-channel-copy

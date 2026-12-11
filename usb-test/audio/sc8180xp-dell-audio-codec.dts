@@ -259,7 +259,7 @@
  * (PEP AUDD component 4: LDO14_E, 1.8 V, mode 7). It feeds the two speaker
  * amplifiers: without a vote from Linux they run for a few seconds on
  * whatever charge the rail holds and then drop off the SoundWire bus
- * (logs/speakers.md, 2026-12-11).
+ * (2026-12-11).
  *
  * In this machine's RPMh configuration ldoe14 is an on/off-only resource
  * (cmd-db aux class 2, like smpc8, ldoc1, ldoc8, ldoe7 and ldoe15). A kernel

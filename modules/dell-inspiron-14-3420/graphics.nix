@@ -10,7 +10,7 @@
   # Freedreno's UBWC (compressed buffers) still faults: gnome-shell, GNOME
   # Console and Firefox took ~110 CCU read translation faults a minute and a
   # GPU reset about every 5 minutes, each stalling the desktop (2026-12-10).
-  # noubwc stops most of the faults (BOOT-RESULTS.md, 2026-10-12) at some
+  # noubwc stops most of the faults (2026-10-12) at some
   # bandwidth.
   #
   # 2026-12-11: UBWC was not the cause. The CCU faults are GMEM tile loads:

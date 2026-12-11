@@ -1,5 +1,5 @@
 /*
- * Touchscreen: DSDT \_SB.TSC1 (logs/acpi-tables, dumped 2026-12-10 with
+ * Touchscreen: DSDT \_SB.TSC1 (dumped 2026-12-10 with
  * tools/acpidump). _CID PNP0C50 (HID over I2C), two panel options picked by
  * the firmware byte TPLF (COMP region 0x85FF000D):
  *   TPLF 1: ELAN900C at 0x10, HID descriptor register 0x0001

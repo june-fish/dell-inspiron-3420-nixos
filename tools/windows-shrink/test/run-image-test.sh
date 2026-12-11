@@ -9,7 +9,7 @@
 #   tools/windows-shrink/test/run-image-test.sh [workdir]
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-B=${B:-/home/user/dell3420-windows-backup/2026-10-15-partition-fix}
+B=${B:-$HOME/dell3420-windows-backup/2026-10-15-partition-fix}
 W=${1:-$(mktemp -d)}
 mkdir -p "$W"
 echo "work dir $W"

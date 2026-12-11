@@ -10,7 +10,7 @@ USB controller disabled. This is not a USB enumeration test.
 ## Build and test
 
 ```sh
-cd /home/user/Documents/code/dellimg
+cd dell-inspiron-3420-nixos    # this repository
 # Fast independent test: compile the USB DT and check its resources.
 nix build "path:$PWD#usb-test-dtb" --out-link result-usb-dtb -L
 # Rebuild the kernel/initrd/ISO for actual hardware testing.

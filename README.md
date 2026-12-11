@@ -2,7 +2,7 @@
 
 Hardware support for running NixOS on the Dell Inspiron 14 3420, plus the
 bring-up tooling and notes it came out of. What works and what does not:
-[STATUS.md](STATUS.md). The full log: [BOOT-RESULTS.md](BOOT-RESULTS.md).
+[STATUS.md](STATUS.md).
 
 ## Using it in your own configuration
 
@@ -100,3 +100,9 @@ your own system in a flake of your own that takes this one as an input:
   (`nixosConfigurations.example`).
 - `images/`: the live USB image and boot probes used during bring-up.
 - `tools/`: install, deploy and test scripts run from a desktop over SSH.
+
+## License
+
+GPL-2.0-only ([LICENSE](LICENSE)), except files that carry their own SPDX
+line: the device trees are BSD-3-Clause, like the kernel's `sc8180x.dtsi`
+they build on. The kernel tree in the `linux` submodule has its own terms.

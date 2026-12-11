@@ -7,7 +7,7 @@
 #   tools/shrink-windows-ntfs.sh commit   checks again, asks, then writes
 #
 # The laptop side is tools/windows-shrink/shrink-on-laptop.sh; see
-# BOOT-RESULTS.md ("Windows shrink") for why a patched ntfsresize is needed.
+# tools/windows-shrink/ for why a patched ntfsresize is needed.
 # The write stage runs under systemd-run on the laptop, so a dropped SSH
 # connection does not kill it. A reboot or power loss DURING the NTFS resize
 # can destroy the filesystem: make sure nothing else reboots the laptop.

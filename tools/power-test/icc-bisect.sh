@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-cd /home/user/Documents/code/dellimg
+cd "$(dirname "$0")/../.."
 T=$CLAUDE_JOB_DIR/tmp/icc
 O=(-o ControlPath=none -o ControlMaster=no -o ConnectTimeout=15 -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR)
 # After a hang the stick's live system comes up (USB boots first): restore the

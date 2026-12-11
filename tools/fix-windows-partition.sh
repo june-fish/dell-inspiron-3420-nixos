@@ -3,9 +3,9 @@
 # filesystem. Only p7's size changes (167772160 -> 385146880 sectors, same
 # start 804864); every other field of the table is identical. Backups of the
 # old table and the NTFS boot sectors are in
-# /home/user/dell3420-windows-backup/2026-10-15-partition-fix/.
+# ~/dell3420-windows-backup/2026-10-15-partition-fix/.
 set -euo pipefail
-B=/home/user/dell3420-windows-backup/2026-10-15-partition-fix
+B=$HOME/dell3420-windows-backup/2026-10-15-partition-fix
 IP=$("$(dirname "$0")/dell-ip.sh")
 O=(-o ControlPath=none -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR)
 echo "Dell at $IP"

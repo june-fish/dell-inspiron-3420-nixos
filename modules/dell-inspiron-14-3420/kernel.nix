@@ -48,7 +48,7 @@ in
     # 64 KiB-aligned GPU addresses: on the Adreno 680 a GMEM tile load reads
     # from the 64 KiB block the render target starts in; with page-aligned
     # buffers that is partly below the buffer and raised CCU translation
-    # faults and GPU recoveries (BOOT-RESULTS.md, 2026-12-11). dellimg kernel
+    # faults and GPU recoveries (2026-12-11). dellimg kernel
     # parameter; covers GL (kernel-allocated addresses), not Vulkan.
     "msm.gem_iova_align=65536"
     # Loaded by dell-gpu-firmware (firmware.nix) once the Windows-only
@@ -66,7 +66,7 @@ in
     # leaves about 85 MiB of slack. The EFI stub of the dellimg kernel keeps
     # the KASLR'd image above 4 GiB (387eaa95d692); before that the image
     # landed in this block on some boots and the reservation failed (no
-    # picture, 2026-12-11). logs/cma-kaslr.md.
+    # picture, 2026-12-11).
     "cma=1G"
     "msm.kms_no_iommu=1"
     # eDP PSR: the LG LP140WFB panel advertises PSR1 (DPCD 0x70 = 0x01) and
@@ -81,7 +81,7 @@ in
     # Leave the display GDSC on through system sleep. Turning it off in the
     # noirq phase while a DisplayPort alt-mode link is up (dock monitor) hung
     # every s2idle until the watchdog reset the machine; bisected with the
-    # PM-core skip_noirq knob, 2026-10-23 (BOOT-RESULTS.md). With it, docked
+    # PM-core skip_noirq knob, 2026-10-23. With it, docked
     # suspend keeps the monitor and resumes with it.
     "core.sleep_keep_on=mdss_gdsc"
   ];

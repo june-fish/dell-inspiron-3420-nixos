@@ -81,7 +81,7 @@ and claimed by nothing in this DT. `gdsc_init()` correctly marks them
 that kept GCC from registering GDSCs at all — it was never about clocks.
 
 `drivers/pmdomain/core.c` is patched to honour `pd_ignore_unused` in both
-sync_state paths. See BOOT-RESULTS.md.
+sync_state paths.
 
 **Every entry now identifies itself.** GRUB echoes the variant id and DTB name
 and pauses three seconds before handing off; the kernel receives

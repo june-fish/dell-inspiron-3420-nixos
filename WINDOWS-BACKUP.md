@@ -1,7 +1,7 @@
 # Backup of firmware and drivers from the laptop's SSD
 
 Taken on 2026-10-12 from the Dell Inspiron 14 3420's internal SSD, read-only,
-before any plan to repartition it. **Location: `/home/user/dell3420-windows-backup/`
+before any plan to repartition it. **Location: `~/dell3420-windows-backup/`
 on the desktop (`desktop`), outside this repository.** It contains Qualcomm and
 Dell proprietary files: keep it private, do not commit or redistribute.
 
@@ -36,7 +36,8 @@ has to be done from Windows Disk Management.
 
 ## Files Linux currently needs from Windows
 
-- `qcwlan6800sc8180.inf_*/bdwlan.elf`: Wi-Fi board data; a copy is in this
-  repository as `firmware/ath11k-QCA6390-hw2.0-board.bin` (owner's request).
+- `qcwlan6800sc8180.inf_*/bdwlan.elf`: Wi-Fi board data; copied from the
+  Windows partition at boot by `dell-wifi-board`, or given to the module as
+  `firmware.wifiBoardFile`. Not stored in this repository.
 - `qcdx8180.inf_*/qcdxkmsuc8180.mbn`: GPU zap shader; fetched from the
   Windows partition at boot by `dell-gpu-firmware`, not stored in the repo.

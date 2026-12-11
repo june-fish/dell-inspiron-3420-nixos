@@ -10,6 +10,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 O=(-o ControlPath=none -o ControlMaster=no -o ConnectTimeout=15 -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR)
+mkdir -p logs
 log=logs/battery-session-$(date +%F).txt
 r() { ssh "${O[@]}" "root@$(tools/dell-ip.sh)" "$@"; }
 ready() {

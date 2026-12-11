@@ -145,8 +145,8 @@
 	 *
 	 * NO iommus. Firmware leaves the apps SMMU enabled with stream
 	 * 0x800/0x420 (upstream: iommus = <&apps_smmu 0x800 0x420>) routed to
-	 * a context bank with translation off (BOOT-RESULTS.md, "The apps
-	 * SMMU, explained"), so the display's bus addresses are physical
+	 * a context bank with translation off,
+	 * so the display's bus addresses are physical
 	 * addresses, and the apps SMMU driver stays disabled.
 	 */
 	/delete-property/ iommus;
