@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* USB PHY runtime PM for the installed (ssd) tree, appended to its source.
+ *
+ * Found 2026-12-11: with all three USB controllers runtime suspended, all
+ * six USB PHYs (4 high-speed, 2 USB3/DP combo) still sat "active" with
+ * their clocks (ref, pipe, aux, cfg) and rails (L3C, L5E, L12A, L16E) on.
+ * dwc3 drops its PHY reference at runtime suspend, but the USB core's root
+ * hub (usb_phy_roothub, taken from the same "phys" property) holds a second
+ * phy_power_on() reference and only drops it at system sleep.
+ *
+ * "xhci-skip-phy-init-quirk" (read by xhci-plat from the dwc3 device; the
+ * i.MX dwc3 glues set it the same way) makes the root hub leave the PHYs to
+ * dwc3, so an idle controller's PHYs runtime suspend (dell-usb-runtime-pm
+ * sets power/control=auto on them): combo PHY in autonomous mode with
+ * clocks gated, HS PHY clocks gated.
+ *
+ * Needs the kernel patch "phy: qcom: qmp-combo: resume the PHY for Type-C
+ * orientation and mux changes" (a plug event must not reconfigure a
+ * clock-gated PHY).
+ */
+&{/soc/usb@a4f8800/usb@a400000} { xhci-skip-phy-init-quirk; };
+&{/soc/usb@a6f8800/usb@a600000} { xhci-skip-phy-init-quirk; };
+&{/soc/usb@a8f8800/usb@a800000} { xhci-skip-phy-init-quirk; };

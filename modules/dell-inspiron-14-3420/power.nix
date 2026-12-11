@@ -42,6 +42,27 @@
     script = "echo default > /sys/module/pcie_aspm/parameters/policy";
   };
 
+  # schedutil's rate limit defaults to 1 ms here (the cpufreq driver reports
+  # no transition latency). Since the CPUs vote DDR/L3 bandwidth per
+  # frequency (usb-test/cpubw), frequency changes take the slow path: a
+  # kernel thread per cluster, an interconnect update and an RPMh request
+  # each. Under light activity that was ~210 bandwidth changes, ~45 RPMh
+  # requests and ~70 governor-thread wakeups a second (2026-12-11, traced);
+  # with 10 ms about half of each. At a fully idle login screen it makes no
+  # measurable difference. Ramp-up is delayed by at most 10 ms.
+  systemd.services.dell-cpufreq-rate-limit = {
+    description = "schedutil rate limit 10 ms";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "multi-user.target" ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    script = ''
+      for f in /sys/devices/system/cpu/cpufreq/policy*/schedutil/rate_limit_us; do
+        [ -e "$f" ] && echo 10000 > "$f"
+      done
+      true
+    '';
+  };
+
   # Not specific to this machine, but it costs most of a core here: systemd
   # 260's udevd decides whether its rules changed by comparing stat records
   # keyed by path, but the check keys them by the resolved path (the store)
