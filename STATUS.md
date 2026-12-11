@@ -27,7 +27,7 @@ Updated 2026-10-15. Details and evidence for every line are in
 | Camera | Works | USB UVC `0c45:6739` "Integrated_Webcam_FHD": 1080p30 MJPEG, YUYV up to 1080p5; PipeWire lists it (V4L2 and libcamera) |
 | Watchdog | Works | hung test boots reset themselves; test boots without network reboot after ~4 min |
 | Suspend | Works (2026-10-23): s2idle through systemd undocked and docked, **dock monitor kept across sleep**; lid suspends undocked, ignored docked | The display GDSC is kept on through sleep (`core.sleep_keep_on=mdss_gdsc`): powering it off under a live DP alt-mode link hung every sleep. GNOME idle suspend stays off |
-| ZFS | Works (tested), not used | pinned OpenZFS commit, see `zfs-master.nix`; the SSD install uses btrfs |
+| ZFS | Works (tested), not used | pinned OpenZFS commit, see `images/zfs-master.nix`; the SSD install uses btrfs |
 | Install to SSD | Done (2026-10-15) | NixOS + GNOME on btrfs (p10: `@`, `@home`, `@var`, `@nix`), GRUB on DELLBOOT (p9), Windows shrunk to 52 GiB and still in the boot menu; see BOOT-RESULTS.md "Installed on the SSD" |
 
 ## Power (on battery, idle, backlight 0)
@@ -66,7 +66,7 @@ saving not yet measured. Unused clocks: dropping clk_ignore_unused hangs early.
 
 ## Installed system (internal SSD)
 
-`dell-system.nix`, installed with `tools/install-ssd.sh` (stages `format`,
+`hosts/dell3420` (on top of the hardware module in `modules/dell-inspiron-14-3420`), installed with `tools/install-ssd.sh` (stages `format`,
 `mount`, `build`, `install`, `efi`; `deploy` updates the running system).
 Device tree `sc8180xp-dell-ssd.dtb` (native display, ADSP, Type-C, audio, NVMe x4 via ECAM). GNOME
 (GDM, no autologin; user `june`, initial password `changeme`) on msm/freedreno.

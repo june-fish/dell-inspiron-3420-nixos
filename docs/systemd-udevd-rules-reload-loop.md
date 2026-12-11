@@ -74,7 +74,7 @@ Key both maps by the same path form. Either make `udev_rules_load()` record
 ## Workaround (NixOS)
 
 Make the rules directory a real directory so both path forms coincide
-(`dell-system.nix`):
+(`modules/dell-inspiron-14-3420/power.nix`):
 
 ```nix
 system.activationScripts.udev-rules-realdir = lib.stringAfter [ "etc" ] ''

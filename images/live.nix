@@ -5,7 +5,7 @@
 # a netboot. Only the USB-A port (keyboard, hub, network dongle) is live.
 { config, lib, pkgs, modulesPath, kernelSource, ... }:
 let
-  usbDtbs = import ./usb-test { inherit pkgs kernelSource; };
+  usbDtbs = import ../usb-test { inherit pkgs kernelSource; };
   # The one configuration that enumerated a keyboard with the panel alive
   # (USB-A since dellboot25, Type-C since the first live boots). See BOOT-RESULTS.md.
   dtbName = "sc8180xp-dell-thermal.dtb";
@@ -133,7 +133,7 @@ in {
         chmod -R u+w $out/lib/firmware
       done
       # board-2.bin has no entry for this card (board id 0x17); see firmware/README.md.
-      cp ${./firmware/ath11k-QCA6390-hw2.0-board.bin} $out/lib/firmware/ath11k/QCA6390/hw2.0/board.bin
+      cp ${../firmware/ath11k-QCA6390-hw2.0-board.bin} $out/lib/firmware/ath11k/QCA6390/hw2.0/board.bin
       find $out -type f | sort
     '')
   ];
@@ -142,8 +142,8 @@ in {
 
   # Remote access once any USB network device comes up (DHCP is on by default).
   services.openssh.enable = true;
-  users.users.root.openssh.authorizedKeys.keyFiles = [ ./ssh-authorized-keys ];
-  users.users.nixos.openssh.authorizedKeys.keyFiles = [ ./ssh-authorized-keys ];
+  users.users.root.openssh.authorizedKeys.keyFiles = [ ../ssh-authorized-keys ];
+  users.users.nixos.openssh.authorizedKeys.keyFiles = [ ../ssh-authorized-keys ];
   environment.systemPackages = with pkgs; [ usbutils pciutils dtc ethtool iw evtest libgpiod i2c-tools ];
 
   # Tailscale with Tailscale SSH, so the machine is reachable from any
@@ -199,7 +199,7 @@ in {
     before = [ "tailscaled-autoconnect.service" "dell-gpu-firmware.service" ];
     path = [ pkgs.util-linux pkgs.coreutils pkgs.sops ];
     serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
-    script = if !builtins.pathExists ./secrets/tailscale.yaml then ''
+    script = if !builtins.pathExists ../secrets/tailscale.yaml then ''
       echo "no secrets/tailscale.yaml in this image; Tailscale will not log in"
     '' else ''
       dev=/dev/disk/by-label/DELLLIVE
@@ -210,7 +210,7 @@ in {
       if [ -f "$m/dell-secrets/age.key" ]; then
         install -d -m 700 /run/dell-tailscale
         if SOPS_AGE_KEY_FILE="$m/dell-secrets/age.key" sops -d --extract '["tailscale_authkey"]' \
-             ${./secrets/tailscale.yaml} > /run/dell-tailscale/authkey.new; then
+             ${../secrets/tailscale.yaml} > /run/dell-tailscale/authkey.new; then
           chmod 600 /run/dell-tailscale/authkey.new
           mv /run/dell-tailscale/authkey.new /run/dell-tailscale/authkey
           echo "Tailscale auth key ready"

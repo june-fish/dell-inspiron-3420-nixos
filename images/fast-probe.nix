@@ -6,7 +6,7 @@ let
   } ''
     mkdir -p tree/bin tree/dev tree/proc tree/sys tree/run
     cp ${pkgs.pkgsStatic.busybox}/bin/busybox tree/bin/busybox
-    cp ${./fast-probe-init} tree/init
+    cp ${../fast-probe-init} tree/init
     chmod 755 tree/init tree/bin/busybox
     for cmd in sh mount mkdir cat echo sleep dmesg tail basename grep poweroff reboot; do
       ln -s busybox tree/bin/$cmd

@@ -1,7 +1,7 @@
 # ISO-specific DT handoff and RAM-only diagnostics. No board peripherals assumed.
 { config, lib, pkgs, kernelSource, ... }:
 let
-  usbDtb = import ./usb-test { inherit pkgs kernelSource; };
+  usbDtb = import ../usb-test { inherit pkgs kernelSource; };
   # The USB tree enables the shared apps SMMU. Keep unmatched firmware-owned
   # streams in bypass so probing it does not cut off the still-active GOP scanout.
   # USB itself has an explicit SID and still receives a translated DMA domain.
@@ -114,7 +114,7 @@ in {
   # The legacy initrd hook runs before waiting for a root device. Make this
   # explicit: installation images now default to a systemd initrd.
   boot.initrd.systemd.enable = lib.mkForce false;
-  boot.initrd.preDeviceCommands = lib.mkBefore (builtins.readFile ./usb-test/probe.sh + "\n" + builtins.readFile ./boot-probe.sh);
+  boot.initrd.preDeviceCommands = lib.mkBefore (builtins.readFile ../usb-test/probe.sh + "\n" + builtins.readFile ../boot-probe.sh);
 
   isoImage.contents = lib.mkForce [
     { source = kernel; target = "/boot/${kernel}"; }

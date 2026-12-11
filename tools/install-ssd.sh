@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install dell-system.nix onto the Dell's NVMe, next to Windows. Run from the
+# Install nixosConfigurations.dell3420 (hosts/dell3420) onto the Dell's NVMe, next to Windows. Run from the
 # desktop, with the laptop booted from the live stick (any entry; the NVMe
 # must be unused). Stages, each re-checking its preconditions:
 #

@@ -1,0 +1,71 @@
+# dellimg: NixOS on the Dell Inspiron 14 3420 (Snapdragon SC8180XP)
+
+Hardware support for running NixOS on the Dell Inspiron 14 3420, plus the
+bring-up tooling and notes it came out of. What works and what does not:
+[STATUS.md](STATUS.md). The full log: [BOOT-RESULTS.md](BOOT-RESULTS.md).
+
+## Using it in your own configuration
+
+The flake exports one NixOS module, `nixosModules.default`. Importing it is
+enough to get the kernel, device tree, boot loader, firmware, power
+management and the GPU/audio fixes; your configuration supplies the rest
+(file systems, desktop, users).
+
+```nix
+{
+  inputs = {
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+    # git+https with submodules=1: the kernel tree is a submodule, which
+    # github: tarballs do not include.
+    dellimg = {
+      url = "git+https://github.com/june-fish/dell-inspiron-3420-nixos?submodules=1";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
+
+  outputs = { nixpkgs, dellimg, ... }: {
+    nixosConfigurations.laptop = nixpkgs.lib.nixosSystem {
+      modules = [
+        dellimg.nixosModules.default
+        ./configuration.nix
+      ];
+    };
+  };
+}
+```
+
+Options (all under `hardware.dell-inspiron-14-3420`, defaults in brackets):
+
+- `kernel.buildPlatform` [null]: build the kernel and device trees on
+  another platform, e.g. `"x86_64-linux"` to cross-compile them on a
+  desktop. The rest of the system stays native aarch64 and comes from
+  cache.nixos.org. A native kernel build on the laptop takes hours.
+- `kernel.ccache` [false]: build the kernel through ccache. The build
+  machine needs `/var/cache/ccache` in its Nix sandbox
+  (`programs.ccache.enable` and `nix.settings.extra-sandbox-paths`).
+- `deviceTree` ["sc8180xp-dell-ssd.dtb"]: the device tree to boot with.
+- `bootloader.enable` [true]: install the dellimg GRUB to
+  `/boot/EFI/dell-linux` (the device tree has to be loaded by the boot
+  loader on this machine), keeping the current and previous generation with
+  an automatic fallback to the previous one if a boot never completes. Add a
+  firmware boot entry for `\EFI\dell-linux\grubaa64.efi` once (efibootmgr).
+- `firmware.fromWindows` [true]: copy the GPU zap shader and the ADSP/CDSP
+  images (which exist only in Windows' driver store) from the Windows
+  partition at every boot. Keep Windows installed (it can be shrunk):
+  without these files there is no GPU acceleration and no battery
+  information.
+
+What the module expects from the machine: the EFI system partition mounted
+at `/boot`, and the Windows partition labelled `OS` (the factory layout).
+
+## Layout
+
+- `modules/dell-inspiron-14-3420/`: the hardware module.
+- `nix/kernel.nix`: the kernel config; the source is the `linux` submodule
+  (dellimg-linux).
+- `usb-test/`: the device trees (built against the kernel's sc8180x.dtsi).
+- `hosts/dell3420/`: the author's own installed system (an example of a
+  full configuration, with bring-up aids in `bringup.nix`).
+- `images/`: the live USB image, boot probes and the stick-rooted system
+  used during bring-up.
+- `tools/`: install, deploy and test scripts run from a desktop over SSH.
