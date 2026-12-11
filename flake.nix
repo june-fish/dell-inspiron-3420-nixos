@@ -16,15 +16,15 @@
     }:
     let
       pkgs = import nixpkgs {
-        system = "aarch64-linux";
-        # localSystem = {
-        #   system = "x86_64-linux";
-        #   config = "x86_64-unknown-linux-gnu";
-        # };
-        # crossSystem = {
-        #   system = "aarch64-linux";
-        #   config = "aarch64-unknown-linux-gnu";
-        # };
+        # system = "aarch64-linux";
+        localSystem = {
+          system = "x86_64-linux";
+          config = "x86_64-unknown-linux-gnu";
+        };
+        crossSystem = {
+          system = "aarch64-linux";
+          config = "aarch64-unknown-linux-gnu";
+        };
         config = {
           allowUnfree = true;
           allowUnsupportedSystem = true;
@@ -37,6 +37,18 @@
                 export CCACHE_UMASK=007
                 export CCACHE_SLOPPINESS=random_seed
               '';
+            };
+            # nixpkgs bug: writePython3's flake8 check is a host-platform
+            # writeDash script, so cross builds try to exec aarch64 dash on
+            # x86 (Exec format error). Hits btrfs-scrub-maybe-cancel from
+            # services.btrfs.autoScrub. Skip the lint when cross-compiling.
+            writers = prev.writers // {
+              writePython3 =
+                name: args:
+                prev.writers.writePython3 name (
+                  args // { doCheck = prev.stdenv.buildPlatform == prev.stdenv.hostPlatform; }
+                );
+              writePython3Bin = name: final.writers.writePython3 "/bin/${name}";
             };
           })
         ];
@@ -195,14 +207,23 @@
           grubEfi = self.nixosConfigurations.iso.config.system.build.dellProbeEfi;
         };
         live = self.nixosConfigurations.live.config.system.build.dellLiveImage;
-        dell-system = self.nixosConfigurations.dell.config.system.build.toplevel;
+        dell-system = self.nixosConfigurations.dell3420.config.system.build.toplevel;
         # Nothing references the cross-built userland once it is packed into an
         # image, so a garbage collection deletes it and the next build
         # recompiles it all. Keep `result-roots` pointing here to prevent that.
         gc-roots = pkgs.buildPackages.linkFarm "dell-gc-roots" [
-          { name = "live-system"; path = self.nixosConfigurations.live.config.system.build.toplevel; }
-          { name = "kernel"; path = self.nixosConfigurations.live.config.boot.kernelPackages.kernel; }
-          { name = "cross-cc"; path = pkgs.stdenv.cc; }
+          {
+            name = "live-system";
+            path = self.nixosConfigurations.live.config.system.build.toplevel;
+          }
+          {
+            name = "kernel";
+            path = self.nixosConfigurations.live.config.boot.kernelPackages.kernel;
+          }
+          {
+            name = "cross-cc";
+            path = pkgs.stdenv.cc;
+          }
         ];
         usb-test-dtb = self.nixosConfigurations.iso.config.system.build.dellUsbDtb;
         boot-probe-efi = self.nixosConfigurations.iso.config.system.build.dellProbeEfi;
@@ -210,12 +231,15 @@
       };
       nixosConfigurations.dell3420 = nixpkgs.lib.nixosSystem {
         system = "aarch64-linux";
-        specialArgs = { inherit kernelSource customKernel; };
+        specialArgs = { inherit pkgs kernelSource customKernel; };
         modules = [ ./dell-system.nix ];
       };
       nixosConfigurations.dellstick = nixpkgs.lib.nixosSystem {
         system = "aarch64-linux";
-        specialArgs = { crossPkgs = pkgs; inherit kernelSource customKernel; };
+        specialArgs = {
+          crossPkgs = pkgs;
+          inherit kernelSource customKernel;
+        };
         modules = [ ./dell-stick.nix ];
       };
       nixosConfigurations.live = nixpkgs.lib.nixosSystem {
