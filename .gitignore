@@ -9,3 +9,4 @@ tools/*/.module-common.o
 tools/*/Module.symvers
 tools/*/modules.order
 gcroots/
+result-*

@@ -54,6 +54,12 @@ Options (all under `hardware.dell-inspiron-14-3420`, defaults in brackets):
   partition at every boot. Keep Windows installed (it can be shrunk):
   without these files there is no GPU acceleration and no battery
   information.
+- `firmware.wifiBoardFile` [null]: the QCA6390 Wi-Fi board file. Qualcomm's
+  and not redistributable, so it is not in this repository. null: copied from
+  the Windows partition (`bdwlan.elf`) on the first boot, saved in
+  `/var/lib/dell-firmware`, and the Wi-Fi driver is reloaded. Or give a path
+  to the file (it then lands in the Nix store: keep that configuration
+  private).
 
 What the module expects from the machine: the EFI system partition mounted
 at `/boot`, and the Windows partition labelled `OS` (the factory layout).
@@ -64,8 +70,7 @@ at `/boot`, and the Windows partition labelled `OS` (the factory layout).
 - `nix/kernel.nix`: the kernel config; the source is the `linux` submodule
   (dellimg-linux).
 - `usb-test/`: the device trees (built against the kernel's sc8180x.dtsi).
-- `hosts/dell3420/`: the author's own installed system (an example of a
-  full configuration, with bring-up aids in `bringup.nix`).
-- `images/`: the live USB image, boot probes and the stick-rooted system
-  used during bring-up.
+- `hosts/example/`: a minimal system using the module
+  (`nixosConfigurations.example`).
+- `images/`: the live USB image and boot probes used during bring-up.
 - `tools/`: install, deploy and test scripts run from a desktop over SSH.

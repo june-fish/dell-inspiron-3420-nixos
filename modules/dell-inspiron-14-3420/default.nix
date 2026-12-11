@@ -83,6 +83,25 @@ in
       '';
     };
 
+    firmware.wifiBoardFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      example = lib.literalExpression "./ath11k-QCA6390-hw2.0-board.bin";
+      description = ''
+        The ath11k board file (calibration data) for the QCA6390 Wi-Fi card.
+        linux-firmware's board-2.bin has no entry for this card's board id
+        (0x17), so without it there is no Wi-Fi. The file is Qualcomm's and
+        is not redistributable; it is bdwlan.elf from the Windows driver
+        store (qcwlan6800sc8180.inf).
+
+        null (the default): copy bdwlan.elf from the Windows partition at
+        boot into /var/lib/dell-firmware and reload the Wi-Fi driver; later
+        boots use the saved copy. A path: put that file in the system's
+        firmware instead (in the Nix store, so keep the configuration that
+        names it private).
+      '';
+    };
+
     # Set by kernel.nix: the package set the kernel and device trees are
     # built with, and the device trees.
     kernelPkgs = lib.mkOption {

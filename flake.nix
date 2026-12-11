@@ -68,6 +68,17 @@
       };
 
       nixosConfigurations = {
+        # A minimal system using the hardware module.
+        example = lib.nixosSystem {
+          modules = [
+            self.nixosModules.default
+            ./hosts/example
+          ];
+        };
+      }
+      # The author's own systems; not part of the public export
+      # (tools/export-public.sh).
+      // lib.optionalAttrs (builtins.pathExists ./hosts/dell3420) {
         # The installed system on the SSD.
         dell3420 = lib.nixosSystem {
           modules = [
@@ -82,6 +93,8 @@
             ./images/dell-stick.nix
           ];
         };
+      }
+      // {
         # RAM-booted live image on the boot stick.
         live = imageSystem [ ./images/live.nix ];
         # Boot probe ISO (acpi=off, the first bring-up device tree).

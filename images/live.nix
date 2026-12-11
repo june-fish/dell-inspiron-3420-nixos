@@ -133,7 +133,7 @@ in {
         chmod -R u+w $out/lib/firmware
       done
       # board-2.bin has no entry for this card (board id 0x17); see firmware/README.md.
-      cp ${../firmware/ath11k-QCA6390-hw2.0-board.bin} $out/lib/firmware/ath11k/QCA6390/hw2.0/board.bin
+      ${lib.optionalString (builtins.pathExists ../firmware/ath11k-QCA6390-hw2.0-board.bin) "cp ${../firmware/ath11k-QCA6390-hw2.0-board.bin} $out/lib/firmware/ath11k/QCA6390/hw2.0/board.bin"}
       find $out -type f | sort
     '')
   ];
@@ -142,8 +142,9 @@ in {
 
   # Remote access once any USB network device comes up (DHCP is on by default).
   services.openssh.enable = true;
-  users.users.root.openssh.authorizedKeys.keyFiles = [ ../ssh-authorized-keys ];
-  users.users.nixos.openssh.authorizedKeys.keyFiles = [ ../ssh-authorized-keys ];
+  # The author's keys; absent from the public export.
+  users.users.root.openssh.authorizedKeys.keyFiles = lib.optional (builtins.pathExists ../ssh-authorized-keys) ../ssh-authorized-keys;
+  users.users.nixos.openssh.authorizedKeys.keyFiles = lib.optional (builtins.pathExists ../ssh-authorized-keys) ../ssh-authorized-keys;
   environment.systemPackages = with pkgs; [ usbutils pciutils dtc ethtool iw evtest libgpiod i2c-tools ];
 
   # Tailscale with Tailscale SSH, so the machine is reachable from any

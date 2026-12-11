@@ -7,7 +7,7 @@ in
 lib.mkMerge [
   {
     hardware.firmware = [
-      (pkgs.runCommand "dell-3420-firmware" { } ''
+      (pkgs.runCommand "dell-3420-firmware" { } (''
         src=${pkgs.linux-firmware}/lib/firmware
         mkdir -p $out/lib/firmware
         cd $src
@@ -17,10 +17,60 @@ lib.mkMerge [
           cp -rL --parents "$f" $out/lib/firmware/
           chmod -R u+w $out/lib/firmware
         done
-        cp ${../../firmware/ath11k-QCA6390-hw2.0-board.bin} $out/lib/firmware/ath11k/QCA6390/hw2.0/board.bin
-      '')
+      '' + lib.optionalString (cfg.firmware.wifiBoardFile != null) ''
+        cp ${cfg.firmware.wifiBoardFile} $out/lib/firmware/ath11k/QCA6390/hw2.0/board.bin
+      ''))
     ];
   }
+
+  # No board file in the configuration: take bdwlan.elf from the Windows
+  # driver store (once; saved in /var/lib/dell-firmware), serve it from
+  # /run/dell-fw (the firmware path dell-gpu-firmware also uses) and reprobe
+  # ath11k, which found no board file when it loaded.
+  (lib.mkIf (cfg.firmware.wifiBoardFile == null) {
+    systemd.services.dell-wifi-board = {
+      description = "Fetch the Wi-Fi board file from the Windows partition";
+      wantedBy = [ "multi-user.target" ];
+      before = [ "NetworkManager.service" "dell-gpu-firmware.service" ];
+      path = with pkgs; [ coreutils util-linux findutils kmod ];
+      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+      script = ''
+        keep=/var/lib/dell-firmware
+        install -d -m 700 "$keep"
+        if [ ! -s "$keep/board.bin" ]; then
+          dev=
+          for i in $(seq 1 30); do
+            dev=$(lsblk -rno PATH,FSTYPE,LABEL | while read -r p t l; do
+              if [ "$t" = ntfs ] && [ "$l" = OS ]; then echo "$p"; break; fi; done) || true
+            if [ -n "$dev" ]; then break; fi
+            sleep 1
+          done
+          mkdir -p /run/dell-win
+          if [ -n "$dev" ] && mount -t ntfs3 -o ro "$dev" /run/dell-win; then
+            repo=/run/dell-win/Windows/System32/DriverStore/FileRepository
+            f=$(find $repo -maxdepth 2 -ipath '*qcwlan6800sc8180*' -iname bdwlan.elf | head -n 1)
+            if [ -n "$f" ]; then install -m 600 "$f" "$keep/board.bin"; fi
+            umount /run/dell-win || true
+          fi
+        fi
+        if [ ! -s "$keep/board.bin" ]; then
+          echo "no Wi-Fi board file (Windows partition missing or no bdwlan.elf)"; exit 0
+        fi
+        d=/run/dell-fw/ath11k/QCA6390/hw2.0
+        mkdir -p /run/dell-fw
+        cp -rL /run/current-system/firmware/. /run/dell-fw/
+        chmod -R u+w /run/dell-fw
+        mkdir -p "$d"
+        cp "$keep/board.bin" "$d/board.bin"
+        echo -n /run/dell-fw > /sys/module/firmware_class/parameters/path
+        # ath11k gave up at probe time without a board file: probe again.
+        if ! ls /sys/class/ieee80211 2>/dev/null | grep -q .; then
+          modprobe -r ath11k_pci || true
+          modprobe ath11k_pci
+        fi
+      '';
+    };
+  })
 
   # The zap shader and the ADSP image exist only in the Windows driver store.
   # Fetched from the Windows partition (read-only) at every boot; a copy is
