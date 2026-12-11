@@ -33,10 +33,10 @@
  *           (mclk_speed 2 in the INF; sdm845-wcd9340.dtsi:36).
  * Supply    L14E at 1.8 V is the ONLY rail Windows votes for the codec
  *           (PEP AUDD component 4, DSDT.dsl:3201: LDO14_E, 0x1B7740 uV) and no
- *           other device in the DSDT uses L14E. The codec's other 1.8 V
- *           inputs must therefore be on an always-on rail. ASSUMPTION: all
- *           five supply names are pointed at L14E so that it is on whenever
- *           the driver is; the driver only enables/disables them.
+ *           other device in the DSDT uses L14E. The codec itself works
+ *           without it (its 1.8 V inputs are on an always-on rail); L14E is
+ *           what the speaker amplifiers run from. All five codec supply
+ *           names point at L14E so that it is on whenever the driver is.
  * WDSP SPI  AUDD also has SpiSerialBus on \_SB.SPI4 (0x0088C000, 24 MHz,
  *           TLMM 144-147 function qup3) for the codec's voice-wakeup DSP
  *           (qcwdsp8180.mbn). Linux's wcd934x driver does not use it: nothing
@@ -255,21 +255,26 @@
 	};
 };
 
-/* The codec rail is PMC8180 "E" LDO14 (1.8 V, PEP vote 0x1B7740 uV), but it
- * is NOT described as an RPMh regulator here. Bisection (2026-10-13): merely
- * adding the ldo14 node under regulators-2, always-on or not, takes the USB
- * Ethernet adapter off the bus when the ADSP starts (the system stays up but
- * unreachable). Why is not understood. Firmware leaves the rail on, so the
- * codec gets a fixed placeholder and Linux never touches the real rail.
+/* PMC8180 "E" LDO14, 1.8 V: the one rail Windows votes for the audio device
+ * (PEP AUDD component 4: LDO14_E, 1.8 V, mode 7). It feeds the two speaker
+ * amplifiers: without a vote from Linux they run for a few seconds on
+ * whatever charge the rail holds and then drop off the SoundWire bus
+ * (logs/speakers.md, 2026-12-11).
+ *
+ * In this machine's RPMh configuration ldoe14 is an on/off-only resource
+ * (cmd-db aux class 2, like smpc8, ldoc1, ldoc8, ldoe7 and ldoe15). A kernel
+ * that sends it voltage or mode requests does not get past the initrd
+ * (that is what broke the October attempt to describe it); the dellimg
+ * kernel registers such regulators with enable-only ops
+ * ("regulator: qcom-rpmh: enable-only votes for XOB-class VRM resources").
+ * So: no regulator-initial-mode here, and never boot this tree on a kernel
+ * without that patch.
  */
-/ {
-	vreg_l14e: regulator-audio-l14e {
-		compatible = "regulator-fixed";
-		regulator-name = "audio-l14e-fw";
+&{/soc/rsc@18200000/regulators-2} {
+	vreg_l14e: ldo14 {
+		regulator-name = "vreg_l14e_audio";
 		regulator-min-microvolt = <1800000>;
 		regulator-max-microvolt = <1800000>;
-		regulator-always-on;
-		regulator-boot-on;
 	};
 };
 

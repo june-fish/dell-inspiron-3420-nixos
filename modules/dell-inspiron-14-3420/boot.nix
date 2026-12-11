@@ -135,6 +135,12 @@ lib.mkMerge [
           done
           ip route show default | grep -q . || { echo "test boot without network: leaving the fallback armed"; exit 0; }
         fi
+        # No CMA pool means no picture (kernel.nix, cma=): not a good boot.
+        # The next power-on then takes the older generation.
+        if grep -q 'cma=' /proc/cmdline && grep -q '^CmaTotal: *0 kB' /proc/meminfo; then
+          echo "CMA pool was not reserved (no display memory): leaving the fallback armed"
+          exit 0
+        fi
         grub-editenv /boot/EFI/dell-linux/grubenv set pending=0
       '';
     };
