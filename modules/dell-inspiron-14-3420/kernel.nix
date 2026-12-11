@@ -59,7 +59,15 @@ in
     # buffer is 34 MB contiguous, allocations failed with 135 MB free
     # (fragmented), and mutter froze both outputs. CMA pages serve movable
     # allocations while unused, so a larger pool costs little.
-    "cma=768M"
+    #
+    # The pool has to sit below 4 GiB (DPU plane addresses are 32 bit) and
+    # the only block there that can hold it is 0xa0000000-0xe55e0000
+    # (1109 MiB; its top is wherever the firmware put the initrd). 1 GiB
+    # leaves about 85 MiB of slack. The EFI stub of the dellimg kernel keeps
+    # the KASLR'd image above 4 GiB (387eaa95d692); before that the image
+    # landed in this block on some boots and the reservation failed (no
+    # picture, 2026-12-11). logs/cma-kaslr.md.
+    "cma=1G"
     "msm.kms_no_iommu=1"
     # eDP PSR: the LG LP140WFB panel advertises PSR1 (DPCD 0x70 = 0x01) and
     # "msm.psr_enabled=1" does enter self-refresh (display pipeline about
