@@ -23,7 +23,7 @@ Updated 2026-10-15. Details and evidence for every line are in
 | USB-C port control (UCSI) | Works | with the `typec` tree the stick no longer drops off when the ADSP starts |
 | Lid switch | Works | TLMM 121 (PDC pin 89); needed the PDC dual-edge errata in pinctrl-sc8180x; wakes from s2idle |
 | Power key | Works | KEY_POWER on press/release; reboots still come back with its driver loaded |
-| Bluetooth | Not working | QCA6390's BT half (Windows: Hastings UART driver) on uart13, BT_EN TLMM 170 (WLAN_EN is 169: never request it). Raising 170 at runtime leaves the chip's TX low; SMPS votes hang the boot |
+| Bluetooth | Works (2026-12-11): hci0 up at boot, scanning; pairing and audio untested by hand | QCA6390's Bluetooth half on uart13 (hci_qca, 3.2 Mbaud, linux-firmware `qca/htbtfw20.tlv` + `htnv20.bin`). BT_EN is TLMM 170, an eGPIO that firmware does not hand to Linux: the kernel now claims it (pinctrl-sc8180x eGPIO support, dellimg kernel); before that the pad never moved. The chip has no address of its own, so a service sets one derived from the machine id (`bluetoothAddress` option). WLAN_EN is 169: never request it. See `logs/bluetooth.md` |
 | Audio | Headphones + jack detection work; internal mics work; speakers blocked | WCD9340 codec over SLIMbus. Headphones verified by ear (2026-10-17/18): clean at normal volume (a half-seated plug trips the HPH over-current comparator and crackles). Jack insertion/removal detected, impedance measured (32 ohm) after the kernel fix for the MBHC ADC registers; a 3-pole plug is still reported as a headset, so UCM leaves device selection manual. TLMM 125 = ground/mic swap switch, driven by the codec driver (`us-euro-gpios`). DMIC0/1 record real sound. Speakers: SoundWire amplifiers lose sync (stage 4) |
 | Camera | Works | USB UVC `0c45:6739` "Integrated_Webcam_FHD": 1080p30 MJPEG, YUYV up to 1080p5; PipeWire lists it (V4L2 and libcamera) |
 | Watchdog | Works | hung test boots reset themselves; test boots without network reboot after ~4 min |
@@ -79,7 +79,7 @@ Windows; with the stick plugged in, reach the SSD with
 ## Device trees (`usb-test/`), each layered on the previous
 
 `usb` -> `usbc` -> `pcie` -> `wifi` -> `kbd` -> `gpu` -> `hw` (cpufreq, lid)
--> `bt` (SMMU pass-through helper; Bluetooth disabled) -> `pmic` (RTC,
+-> `bt` (SMMU pass-through helper; Bluetooth) -> `pmic` (RTC,
 backlight) -> `thermal` (default; includes the watchdog) -> `adsp-probe`
 -> `adsp` -> `audio-apr` -> `audio-dsp` -> `audio-codec` -> `audio`.
 
@@ -87,7 +87,7 @@ backlight) -> `thermal` (default; includes the watchdog) -> `adsp-probe`
 
 QSEECOM allow-list entry, msm dumb buffers sized for freedreno's row alignment, I2C GENI `no_dma`, rpmhpd keeps boot votes with
 `pd_ignore_unused`, firmware-SMMU pass-through helper, UCSI registration
-retry, `qcom_wdt.early_enable`. Audio (2026-10-18, upstream candidates): wcd934x
+retry, `qcom_wdt.early_enable`, eGPIO ownership for TLMM 155-174 (Bluetooth enable; upstream candidate). Audio (2026-10-18, upstream candidates): wcd934x
 mfd marks the MBHC ADC status/result registers volatile (jack classification
 was impossible without it), the codec takes `us-euro-gpios` like wcd938x and
 holds MCLK once per MBHC micbias enable (fixes a clk WARN on every unplug).
