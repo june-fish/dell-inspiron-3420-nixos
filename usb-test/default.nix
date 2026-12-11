@@ -944,8 +944,15 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
   fdtput -d $c /soc/pcie@1c18000 iommu-map
   test "$(fdtget -t s $out/sc8180xp-dell-typec-audio.dtb /soc/slim-ngd@171c0000/slim@1/codec@1,0 compatible)" = slim217,250
   test "$(fdtget -t s $out/sc8180xp-dell-typec-audio.dtb /soc/phy@88ed000 status)" = okay
-  # No speaker amplifiers in the everyday tree (they break playback).
-  ! fdtget -l $c /soc/slim-ngd@171c0000/slim@1/codec@1,0/soundwire@c85 2>/dev/null | grep -q speaker
+  # Speaker amplifiers: WSA8815 with unique ID 3 on codec GPIO 2 and ID 4 on
+  # codec GPIO 1 (measured), fed from L14E.
+  sw=/soc/slim-ngd@171c0000/slim@1/codec@1,0/soundwire@c85
+  test "$(fdtget -t s $c $sw status)" = okay
+  test "$(fdtget -t s $c $sw/speaker@0,3 compatible)" = sdw10217211000
+  test "$(fdtget -t x $c $sw/speaker@0,3 powerdown-gpios | cut -d' ' -f2-)" = "2 1"
+  test "$(fdtget -t x $c $sw/speaker@0,4 powerdown-gpios | cut -d' ' -f2-)" = "1 1"
+  test "$(fdtget -t u $c /soc/rsc@18200000/regulators-2/ldo14 regulator-min-microvolt)" = 1800000
+  ! fdtget $c /soc/rsc@18200000/regulators-2/ldo14 regulator-initial-mode 2>/dev/null
   fdtget -t s $c /sound/slim-dai-link/codec sound-dai >/dev/null
   cp typec/usb-soc.dtsi $out/usb-soc-typec.dtsi
   cp typec/display-soc.dtsi $out/display-soc-typec.dtsi
