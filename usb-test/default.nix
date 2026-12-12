@@ -1022,10 +1022,23 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
 };
 / {
 	cpus {
-		/* upstream's two core-level PSCI states (sc8180x.dtsi, verbatim), as
-		 * plain cpu-idle-states: platform-coordinated PSCI. The cluster
-		 * states are not here: in this mode the firmware rejects them
-		 * (cpuidle "rejected" counter), and OSI with power domains hangs. */
+		/* upstream's PSCI topology (sc8180x.dtsi, values verbatim): two
+		 * core states, and a cluster domain whose deepest state is the
+		 * whole-SoC one ("platform.DRIPS" in the ACPI _LPI tables: core C4
+		 * 0x40000004 + cluster D4 0x40 + system 0xa300 + level ID
+		 * 0x01000000). The level ID makes these OS-initiated requests:
+		 * the firmware rejects them in platform-coordinated mode, and
+		 * without the level ID it accepts them there but only powers the
+		 * cores down (the RSC's sleep and wake votes are never applied).
+		 * So: OS-initiated mode, which needs /psci to be "arm,psci-1.0"
+		 * (cpuidle-psci-domain binds to nothing older; with 0.2 the
+		 * domains have no provider and apps_rsc below never probes).
+		 * While the system runs, one core always keeps the broadcast
+		 * timer (there is no memory-mapped timer in this tree) and stays
+		 * out of local-timer-stop states, so the cluster states are
+		 * entered in s2idle only. Keep it that way: rpmh-rsc applies the
+		 * sleep-set votes when the cluster goes down, and those assume
+		 * suspended devices. */
 		idle-states {
 			entry-method = "psci";
 			little_cpu_sleep_0: cpu-sleep-0-0 {
@@ -1045,16 +1058,55 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
 				local-timer-stop;
 			};
 		};
+		domain-idle-states {
+			cluster_sleep_apss_off: cluster-sleep-0 {
+				compatible = "domain-idle-state";
+				arm,psci-suspend-param = <0x41000044>;
+				entry-latency-us = <3300>;
+				exit-latency-us = <3300>;
+				min-residency-us = <6000>;
+			};
+			cluster_sleep_aoss_sleep: cluster-sleep-1 {
+				compatible = "domain-idle-state";
+				arm,psci-suspend-param = <0x4100a344>;
+				entry-latency-us = <3263>;
+				exit-latency-us = <6562>;
+				min-residency-us = <9987>;
+			};
+		};
 	};
 };
-&{/cpus/cpu@0} { cpu-idle-states = <&little_cpu_sleep_0>; };
-&{/cpus/cpu@100} { cpu-idle-states = <&little_cpu_sleep_0>; };
-&{/cpus/cpu@200} { cpu-idle-states = <&little_cpu_sleep_0>; };
-&{/cpus/cpu@300} { cpu-idle-states = <&little_cpu_sleep_0>; };
-&{/cpus/cpu@400} { cpu-idle-states = <&big_cpu_sleep_0>; };
-&{/cpus/cpu@500} { cpu-idle-states = <&big_cpu_sleep_0>; };
-&{/cpus/cpu@600} { cpu-idle-states = <&big_cpu_sleep_0>; };
-&{/cpus/cpu@700} { cpu-idle-states = <&big_cpu_sleep_0>; };
+&{/psci} {
+	compatible = "arm,psci-1.0";
+	cpu_pd0: power-domain-cpu0 { #power-domain-cells = <0>; power-domains = <&cluster_pd>; domain-idle-states = <&little_cpu_sleep_0>; };
+	cpu_pd1: power-domain-cpu1 { #power-domain-cells = <0>; power-domains = <&cluster_pd>; domain-idle-states = <&little_cpu_sleep_0>; };
+	cpu_pd2: power-domain-cpu2 { #power-domain-cells = <0>; power-domains = <&cluster_pd>; domain-idle-states = <&little_cpu_sleep_0>; };
+	cpu_pd3: power-domain-cpu3 { #power-domain-cells = <0>; power-domains = <&cluster_pd>; domain-idle-states = <&little_cpu_sleep_0>; };
+	cpu_pd4: power-domain-cpu4 { #power-domain-cells = <0>; power-domains = <&cluster_pd>; domain-idle-states = <&big_cpu_sleep_0>; };
+	cpu_pd5: power-domain-cpu5 { #power-domain-cells = <0>; power-domains = <&cluster_pd>; domain-idle-states = <&big_cpu_sleep_0>; };
+	cpu_pd6: power-domain-cpu6 { #power-domain-cells = <0>; power-domains = <&cluster_pd>; domain-idle-states = <&big_cpu_sleep_0>; };
+	cpu_pd7: power-domain-cpu7 { #power-domain-cells = <0>; power-domains = <&cluster_pd>; domain-idle-states = <&big_cpu_sleep_0>; };
+	cluster_pd: power-domain-cpu-cluster0 {
+		#power-domain-cells = <0>;
+		domain-idle-states = <&cluster_sleep_apss_off &cluster_sleep_aoss_sleep>;
+	};
+};
+&{/cpus/cpu@0} { power-domains = <&cpu_pd0>; power-domain-names = "psci"; };
+&{/cpus/cpu@100} { power-domains = <&cpu_pd1>; power-domain-names = "psci"; };
+&{/cpus/cpu@200} { power-domains = <&cpu_pd2>; power-domain-names = "psci"; };
+&{/cpus/cpu@300} { power-domains = <&cpu_pd3>; power-domain-names = "psci"; };
+&{/cpus/cpu@400} { power-domains = <&cpu_pd4>; power-domain-names = "psci"; };
+&{/cpus/cpu@500} { power-domains = <&cpu_pd5>; power-domain-names = "psci"; };
+&{/cpus/cpu@600} { power-domains = <&cpu_pd6>; power-domain-names = "psci"; };
+&{/cpus/cpu@700} { power-domains = <&cpu_pd7>; power-domain-names = "psci"; };
+/* rpmh-rsc writes the sleep and wake votes when the cluster domain goes down */
+&{/soc/rsc@18200000} { power-domains = <&cluster_pd>; };
+/* The PMIC arbiter's interrupt (GIC SPI 481) is PDC pin 1. Through the PDC
+ * the RTC alarm and the power key can wake the SoC from its sleep state. */
+&{/soc/spmi@c440000} {
+	/delete-property/ interrupts;
+	interrupts-extended = <&{/soc/interrupt-controller@b220000} 1 4>;
+};
 / {
 	pcie-ecam@70000000 {
 		compatible = "snps,dw-pcie-ecam-rp";
@@ -1070,8 +1122,12 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
 		interrupt-map = <$imap>;
 		dma-coherent;
 		/* as upstream pcie2; used once the interconnect providers run */
-		interconnects = <&{/soc/interconnect@1700000} 13 0 &{/interconnect-mc-virt} 1 0>,
-				<&{/soc/interconnect@9680000} 0 0 &{/soc/interconnect@1500000} 15 0>;
+		/* tag 3 (QCOM_ICC_TAG_ACTIVE_ONLY): nothing asks for bus
+		 * bandwidth on the link's behalf at suspend, and a vote in the
+		 * sleep set too (tag 0) keeps the DDR and bus BCMs up while the
+		 * SoC sleeps */
+		interconnects = <&{/soc/interconnect@1700000} 13 3 &{/interconnect-mc-virt} 1 3>,
+				<&{/soc/interconnect@9680000} 0 3 &{/soc/interconnect@1500000} 15 3>;
 		interconnect-names = "pcie-mem", "cpu-pcie";
 	};
 };
@@ -1114,7 +1170,11 @@ DTS
   test "$(fdtget -t s $c /interconnect-qup-virt status)" = disabled
   test "$(fdtget -t s $c /pcie-ecam@70000000 compatible)" = snps,dw-pcie-ecam-rp
   test "$(fdtget -t s $c /soc/pcie@1c18000 status)" = disabled
-  fdtget $c /cpus/cpu@700 cpu-idle-states >/dev/null
+  test "$(fdtget -t s $c /psci compatible)" = arm,psci-1.0
+  fdtget $c /cpus/cpu@700 power-domains >/dev/null
+  fdtget $c /soc/rsc@18200000 power-domains >/dev/null
+  test "$(fdtget -t x $c /cpus/domain-idle-states/cluster-sleep-1 arm,psci-suspend-param)" = 4100a344
+  test "$(fdtget -t x $c /soc/spmi@c440000 interrupts-extended | cut -d' ' -f2-)" = "1 4"
   test "$(fdtget -t s $c /soc/mmc@8804000 compatible)" = "qcom,sm8150-sdhci qcom,sdhci-msm-v5"
   fdtget -t x $c /pcie-ecam@70000000 interrupt-map | grep -q " 297 4 "
 ''

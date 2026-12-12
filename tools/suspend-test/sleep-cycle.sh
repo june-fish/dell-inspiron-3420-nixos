@@ -11,6 +11,12 @@ say(){ echo "$(date -Is) $*" >> $log; sync; }
 slept_total(){ awk -v b=$(cut -d' ' -f1 /proc/uptime) '/^now at/{print b - $3/1e9; exit}' /proc/timer_list; }
 rearm(){ busctl set-property org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager RuntimeWatchdogUSec t $1; }
 p=/sys/module/qcom_wdt/parameters/keep_running_in_suspend
+# Whatever ends this script, the watchdog must not stay armed for sleep: a
+# later lid-close suspend would be reset by it after 20 s (it happened on
+# 2026-12-12, when the final write below failed).
+unkeep(){ echo N > $p; [ "$(cat $p)" = N ] || { sleep 2; echo N > $p; }
+  [ "$(cat $p)" = N ] || say "WARNING: keep_running_in_suspend is still $(cat $p)"; }
+trap unkeep EXIT
 [ $mode = wdt ] && echo Y > $p || echo N > $p
 echo 1 > /sys/power/pm_print_times
 echo 1 > /sys/power/pm_debug_messages
@@ -46,6 +52,6 @@ for i in $(seq 1 $n); do
   dmesg | grep -E "returned [^0]|returned 0 after [0-9]{6,} usecs|error|fail|timed out|timeout|WARNING" | grep -v "returned 0 after [0-9]\{1,5\} usecs" | head -30 | sed 's/^/    ! /' >> $log
   sleep 5
 done
-echo N > $p
+unkeep
 echo 0 > /sys/power/pm_debug_messages
 say "=== done"

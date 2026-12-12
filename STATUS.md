@@ -45,10 +45,11 @@ Idle wakeups (detached 10 s trace at the greeter): 190 -> 131 task
 wakeups/s after ath11k's monitor-ring timer backs off while idle (62 -> 5/s),
 qcom_battmgr rate-limits battery change events (ADSP glink 77 -> 35/s) and
 KFENCE sampling is off. Left: DPU vblank irq 60/s (always on by design),
-tailscaled ~27/s. Cluster idle: the firmware rejects cluster states in
-platform-coordinated PSCI mode (cpuidle `rejected`), and OSI mode with power
-domains hangs; the two core states are now in the installed tree with the
-TEO governor.
+tailscaled ~27/s. Cluster idle: upstream's cluster states are OS-initiated
+requests (the firmware rejects them in platform-coordinated mode). The
+installed tree uses OS-initiated mode with the PSCI power domains; the
+cluster states are entered in s2idle. The SoC's own sleep states (AOSS, CX)
+are still not reached, so sleep draws about as much as idle: docs/sleep.md.
 
 About 3.2 W at the login screen (from 4.4-4.7 W on 2026-10-15): ASPM -1.1 W,
 interconnect providers -0.4 W (on by default since 2026-10-17), USB runtime

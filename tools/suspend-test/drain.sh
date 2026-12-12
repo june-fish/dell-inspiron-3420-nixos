@@ -16,6 +16,10 @@ boot(){ cut -d' ' -f1 /proc/uptime; }
 rearm(){ busctl set-property org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager RuntimeWatchdogUSec t $1; }
 [ "$(cat $b/status)" = Discharging ] || { say "not discharging, refusing"; exit 1; }
 p=/sys/module/qcom_wdt/parameters
+# Never leave the watchdog armed for sleep (see sleep-cycle.sh).
+unkeep(){ echo N > $p/keep_running_in_suspend; [ -w $p/suspend_pet_s ] && echo 0 > $p/suspend_pet_s
+  [ "$(cat $p/keep_running_in_suspend)" = N ] || say "WARNING: keep_running_in_suspend is still set"; }
+trap unkeep EXIT
 if [ -w $p/suspend_pet_s ]; then
   echo Y > $p/keep_running_in_suspend; echo $((secs + 120)) > $p/suspend_pet_s; wd=pet
 elif [ $secs -le 25 ]; then echo Y > $p/keep_running_in_suspend; wd=keep
@@ -54,5 +58,5 @@ awk -v ea=$ea -v eb=$eb -v aw=$e_awake -v s=$slept 'BEGIN{tot=(ea-eb)/1e6; sl=to
 echo "irq counts during the sleep (top):" >> $log
 paste <(awk '{s=0; for(i=2;i<=9;i++) s+=$i; print $1, s}' /run/drain-irq-before) <(awk '{s=0; for(i=2;i<=9;i++) s+=$i; print s, $NF, $(NF-1)}' /run/drain-irq-after) | awk '$1==$1 && $3-$2>0 {print $3-$2, $1, $5, $4}' | sort -rn | head -15 >> $log
 dmesg | grep -E "Triggering wakeup|petted|PM: suspend (entry|exit)" | tail -6 >> $log
-echo N > $p/keep_running_in_suspend; [ -w $p/suspend_pet_s ] && echo 0 > $p/suspend_pet_s
+unkeep
 say "=== done"
