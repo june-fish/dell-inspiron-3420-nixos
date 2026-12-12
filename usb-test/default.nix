@@ -526,7 +526,6 @@ pkgs.runCommand "dell-usb-test-dtb"
         ! fdtget $c $n iommus 2>/dev/null
         ! fdtget $c $n interconnects 2>/dev/null
       done
-      test "$(fdtget -t i $c /soc/rsc@18200000 qcom,tcs-config)" = "2 2 0 3 1 3 3 0"
       test "$(fdtget -t s $c /soc/clock-controller@af00000 status)" = okay
       # No DSI, no Type-C DisplayPort, and the DPU's only output is INTF_5 (eDP).
       ! fdtget -l $c $d | grep -q 'dsi\|displayport-controller@ae9[08]000'
@@ -819,7 +818,7 @@ pkgs.runCommand "dell-usb-test-dtb"
     test "$(fdtget -t s $c /psci compatible)" = arm,psci-1.0
     fdtget $c /cpus/cpu@700 power-domains >/dev/null
     fdtget $c /soc/rsc@18200000 power-domains >/dev/null
-      test "$(fdtget -t i $c /soc/rsc@18200000 qcom,tcs-config)" = "2 2 0 3 1 3 3 0"
+    test "$(fdtget -t i $c /soc/rsc@18200000 qcom,tcs-config)" = "2 2 0 3 1 3 3 0"
     test "$(fdtget -t x $c /cpus/domain-idle-states/cluster-sleep-1 arm,psci-suspend-param)" = 4100a344
     test "$(fdtget -t x $c /soc/spmi@c440000 interrupts-extended | cut -d' ' -f2-)" = "1 4"
     test "$(fdtget -t s $c /soc/mmc@8804000 compatible)" = "qcom,sm8150-sdhci qcom,sdhci-msm-v5"
