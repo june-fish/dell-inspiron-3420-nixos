@@ -1,0 +1,58 @@
+#!/run/current-system/sw/bin/bash
+# drain.sh SECS: measure battery drain in s2idle (on battery only).
+# The gauge reports whole percents (energy_now = percent x energy_full), so:
+# wait for a percent tick, suspend right away for SECS (RTC wake), and after
+# resume integrate power_now until the next tick. Sleep energy = the energy
+# between the two ticks minus the integrated awake parts; sleep time from
+# CLOCK_BOOTTIME - CLOCK_MONOTONIC. With the qcom_wdt suspend_pet_s kernel the
+# hardware watchdog guards the whole sleep (budget SECS + 120 s).
+export PATH=/run/current-system/sw/bin
+secs=${1:?secs}; tag=${2:-}
+log=/var/log/dell-drain.log
+b=/sys/class/power_supply/qcom-battmgr-bat
+say(){ echo "$(date -Is) $*" >> $log; sync; }
+mono(){ awk '/^now at/{print $3/1e9; exit}' /proc/timer_list; }
+boot(){ cut -d' ' -f1 /proc/uptime; }
+rearm(){ busctl set-property org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager RuntimeWatchdogUSec t $1; }
+[ "$(cat $b/status)" = Discharging ] || { say "not discharging, refusing"; exit 1; }
+p=/sys/module/qcom_wdt/parameters
+if [ -w $p/suspend_pet_s ]; then
+  echo Y > $p/keep_running_in_suspend; echo $((secs + 120)) > $p/suspend_pet_s; wd=pet
+elif [ $secs -le 25 ]; then echo Y > $p/keep_running_in_suspend; wd=keep
+else echo N > $p/keep_running_in_suspend; wd=none; fi
+say "=== drain secs=$secs wd=$wd tag=$tag keep_on='$(cat /sys/module/core/parameters/sleep_keep_on)' $(uname -r) $(readlink /run/current-system | cut -c12-19) bl=$(cat /sys/class/backlight/*/brightness)"
+# Phase A: wait for a tick.
+c0=$(cat $b/capacity); n=0
+while [ "$(cat $b/capacity)" = "$c0" ]; do sleep 1; n=$((n+1)); [ $n -gt 1500 ] && { say "no tick in 25 min"; exit 1; }; done
+ea=$(cat $b/energy_now); ca=$(cat $b/capacity); pa=$(cat $b/power_now)
+say "tick A: cap $c0 -> $ca e=$ea p=$pa"
+cp /proc/interrupts /run/drain-irq-before
+m0=$(mono); b0=$(boot)
+rtcwake -m no -s $secs >/dev/null
+rearm 32000000
+systemctl start systemd-suspend.service; rc=$?
+rearm 20000000
+m1=$(mono); b1=$(boot)
+cp /proc/interrupts /run/drain-irq-after
+slept=$(awk "BEGIN{print ($b1-$b0)-($m1-$m0)}")
+awake0=$(awk "BEGIN{print $m1-$m0}")
+say "back rc=$rc: slept $slept s, awake around the sleep $awake0 s, p=$(cat $b/power_now)"
+# Phase B: integrate power until the next tick.
+eb=$ea; t=$(mono); e_awake=$(awk "BEGIN{print -($pa)/1e6*$awake0/3600}")   # Wh, entry+exit at the pre-sleep power
+while :; do
+  sleep 1
+  pw=$(cat $b/power_now); now=$(mono)
+  e_awake=$(awk "BEGIN{print $e_awake + (-($pw)/1e6)*($now-$t)/3600}"); t=$now
+  cb=$(cat $b/capacity)
+  [ "$cb" != "$ca" ] && break
+  [ $(awk "BEGIN{print ($t-$m1)>3600}") = 1 ] && { say "no tick in 1 h after resume"; exit 1; }
+done
+eb=$(cat $b/energy_now)
+# The first tick after resume can be more than one percent below A.
+say "tick B: cap $ca -> $cb e=$eb, awake after resume $(awk "BEGIN{print $t-$m1}") s"
+awk -v ea=$ea -v eb=$eb -v aw=$e_awake -v s=$slept 'BEGIN{tot=(ea-eb)/1e6; sl=tot-aw; printf "RESULT: between ticks %.3f Wh, awake %.3f Wh, asleep %.3f Wh over %.0f s = %.3f W\n", tot, aw, sl, s, sl/(s/3600)}' >> $log
+echo "irq counts during the sleep (top):" >> $log
+paste <(awk '{s=0; for(i=2;i<=9;i++) s+=$i; print $1, s}' /run/drain-irq-before) <(awk '{s=0; for(i=2;i<=9;i++) s+=$i; print s, $NF, $(NF-1)}' /run/drain-irq-after) | awk '$1==$1 && $3-$2>0 {print $3-$2, $1, $5, $4}' | sort -rn | head -15 >> $log
+dmesg | grep -E "Triggering wakeup|petted|PM: suspend (entry|exit)" | tail -6 >> $log
+echo N > $p/keep_running_in_suspend; [ -w $p/suspend_pet_s ] && echo 0 > $p/suspend_pet_s
+say "=== done"
