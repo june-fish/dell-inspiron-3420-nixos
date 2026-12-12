@@ -18,7 +18,7 @@
       kernelSource = builtins.path {
         path = ./linux;
         name = "dell-linux-source";
-        filter = path: type: !(lib.hasInfix "/.git" (toString path));
+        filter = path: _type: !(lib.hasInfix "/.git" (toString path));
       };
 
       # Everything cross-compiled from x86_64: the live image and its
@@ -88,8 +88,6 @@
             ./hosts/example
           ];
         };
-      }
-      // {
         # RAM-booted live image on the boot stick.
         live = imageSystem [ ./images/live.nix ];
         # The live image built natively, without SSH keys, Wi-Fi board file

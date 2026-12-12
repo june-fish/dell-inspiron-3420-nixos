@@ -1,10 +1,5 @@
 # Adreno 680 (freedreno/turnip) workarounds.
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
+{ lib, ... }:
 {
   hardware.graphics.enable = lib.mkDefault true;
 

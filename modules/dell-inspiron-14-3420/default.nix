@@ -9,15 +9,7 @@
 #
 # kernelSource: the dellimg Linux tree, supplied by the flake.
 { kernelSource }:
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
-let
-  cfg = config.hardware.dell-inspiron-14-3420;
-in
+{ lib, ... }:
 {
   imports = [
     ./kernel.nix

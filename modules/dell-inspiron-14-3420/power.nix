@@ -1,10 +1,5 @@
 # Power management, the hardware watchdog, and a systemd workaround.
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
+{ lib, ... }:
 {
   # The APSS watchdog (in the device tree since the thermal tree): systemd
   # feeds it, a hung system or a hung shutdown resets. Hardware maximum 32 s.
