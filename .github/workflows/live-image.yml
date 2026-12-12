@@ -1,0 +1,161 @@
+# Builds the live USB image (nixosConfigurations.live-native, without SSH
+# keys, Wi-Fi board file or Tailscale secret) natively on GitHub's arm64
+# runner. Userland comes from cache.nixos.org; the kernel is built here
+# (2-3 h on 4 vCPU) and kept in the Actions cache, so later runs with the
+# same kernel derivation skip it. The image is uploaded as a workflow
+# artifact, and attached to a GitHub Release for v* tags (or by hand from
+# workflow_dispatch with "release" set).
+name: Live image
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    # Path filters do not apply to tag pushes.
+    paths:
+      - flake.nix
+      - flake.lock
+      - linux
+      - images/**
+      - modules/**
+      - nix/**
+      - usb-test/**
+      - .github/workflows/live-image.yml
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Also publish the image as a release (a prerelease tagged live-<commit> unless run on a v* tag)
+        type: boolean
+        default: false
+
+# A newer push supersedes a running build; release tags are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: .#packages.aarch64-linux.live
+  KERNEL: .#nixosConfigurations.live-native.config.boot.kernelPackages.kernel
+
+jobs:
+  eval:
+    name: Evaluate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: cachix/install-nix-action@v32
+      - name: Evaluate the images and the example system
+        run: |
+          for a in "$IMAGE" .#packages.x86_64-linux.live \
+              .#nixosConfigurations.example.config.system.build.toplevel; do
+            echo "$a: $(nix eval --raw "$a.drvPath")"
+          done
+      - name: What the arm64 build has to build (the rest is substituted)
+        run: nix build --dry-run "$IMAGE" 2>&1 | grep -E 'will be (built|fetched)|linux-[0-9]' || true
+
+  build:
+    name: Build (aarch64)
+    needs: eval
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+    steps:
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache /usr/local/share/boost /usr/local/share/powershell \
+            /usr/share/swift /usr/local/julia* /opt/az /opt/microsoft /opt/google || true
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          df -h /
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            max-jobs = 2
+            cores = 0
+      - name: Kernel cache key
+        id: kernel
+        run: |
+          drv=$(nix eval --raw "$KERNEL.drvPath")
+          echo "key=kernel-aarch64-$(basename "$drv" .drv)" >> "$GITHUB_OUTPUT"
+      - name: Restore the kernel
+        id: restore
+        uses: actions/cache/restore@v6
+        with:
+          path: /tmp/kernel-cache
+          key: ${{ steps.kernel.outputs.key }}
+      - name: Import the kernel from the cache
+        if: steps.restore.outputs.cache-hit == 'true'
+        run: |
+          # shellcheck disable=SC2016
+          paths=$(nix eval --raw "$KERNEL" --apply 'k: toString (map (o: k.${o}) k.outputs)')
+          # shellcheck disable=SC2086
+          nix copy --no-check-sigs --from file:///tmp/kernel-cache $paths
+      - name: Build the kernel
+        run: nix build -L --no-link "$KERNEL^*"
+      - name: Save the kernel
+        if: steps.restore.outputs.cache-hit != 'true'
+        run: |
+          # shellcheck disable=SC2046
+          nix copy --to 'file:///tmp/kernel-cache?compression=zstd' \
+            $(nix build --no-link --print-out-paths "$KERNEL^*")
+          du -sh /tmp/kernel-cache
+      - if: steps.restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: /tmp/kernel-cache
+          key: ${{ steps.kernel.outputs.key }}
+      - name: Build the image
+        run: nix build -L --out-link result-live "$IMAGE"
+      - name: Compress
+        id: pack
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v=$GITHUB_REF_NAME; else v=$(git rev-parse --short=12 HEAD); fi
+          name=dell-inspiron-14-3420-live-$v.img
+          mkdir -p out
+          ls -lL result-live
+          zstd -T0 -12 --long=27 result-live -o "out/$name.zst"
+          (cd out && sha256sum "$name.zst" > "$name.zst.sha256")
+          ls -l out
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.pack.outputs.name }}
+          path: out/
+          compression-level: 0
+          retention-days: 30
+
+  release:
+    name: Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('live-{0}', needs.build.outputs.version) }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ github.ref_type != 'tag' }}
+          files: out/*
+          fail_on_unmatched_files: true
+          body: |
+            Live USB image for the Dell Inspiron 14 3420, built from ${{ github.sha }}.
+            Decompress with `zstd -d`, check it against the .sha256 file, and write
+            it to a USB stick as described in the README.
