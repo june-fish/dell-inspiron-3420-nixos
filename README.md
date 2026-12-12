@@ -132,7 +132,7 @@ dumped with `tools/acpidump`.
 - `usb-test/`: the device trees (built against the kernel's sc8180x.dtsi).
 - `hosts/example/`: a minimal system using the module
   (`nixosConfigurations.example`).
-- `images/`: the live USB image and boot probes used during bring-up.
+- `images/`: the live USB image (and a ZFS test build).
 - `tools/`: install, deploy and test scripts run from a desktop over SSH.
 
 ## License

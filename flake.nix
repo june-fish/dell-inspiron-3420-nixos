@@ -21,8 +21,8 @@
         filter = path: type: !(lib.hasInfix "/.git" (toString path));
       };
 
-      # Everything cross-compiled from x86_64 on the desktop: the live and
-      # probe images, and their kernel. (The installed system is native,
+      # Everything cross-compiled from x86_64: the live image and its
+      # kernel. (The installed system is native,
       # with only its kernel and device trees cross-built; see
       # hardware.dell-inspiron-14-3420.kernel.buildPlatform.)
       crossPkgs = import nixpkgs {
@@ -59,7 +59,7 @@
         }
       );
 
-      # The live/iso images take the given package set as their pkgs.
+      # The live images take the given package set as their pkgs.
       imageSystemWith =
         pkgs: kernelPackages: modules:
         lib.nixosSystem {
@@ -71,7 +71,6 @@
         };
       imageSystem = imageSystemWith crossPkgs crossKernel;
 
-      iso = self.nixosConfigurations.iso.config;
     in
     {
       # Hardware support, for importing into any NixOS configuration for this
@@ -96,37 +95,6 @@
         # The live image built natively, without SSH keys, Wi-Fi board file
         # or Tailscale secret: what CI builds and publishes.
         live-native = imageSystemWith nativePkgs nativeKernel [ ./images/live.nix ];
-        # Boot probe ISO (acpi=off, the first bring-up device tree).
-        iso = imageSystem [
-          (
-            { lib, modulesPath, ... }:
-            {
-              imports = [
-                "${modulesPath}/installer/cd-dvd/installation-cd-minimal.nix"
-                ./images/boot-probe.nix
-              ];
-              boot.kernelParams = [
-                "copytoram"
-                "acpi=off"
-              ];
-              boot.initrd.verbose = true;
-              boot.supportedFilesystems = lib.mkForce [
-                "btrfs"
-                "cifs"
-                "f2fs"
-                "jfs"
-                "ntfs"
-                "reiserfs"
-                "vfat"
-                "xfs"
-              ];
-              hardware.deviceTree = {
-                enable = true;
-                name = "qcom/sc8180xp-dell-inspiron-14-3420.dtb";
-              };
-            }
-          )
-        ];
       };
 
       # nix build .#packages.aarch64-linux.live (on an aarch64 host)
@@ -134,17 +102,10 @@
         self.nixosConfigurations.live-native.config.system.build.dellLiveImage;
 
       packages.x86_64-linux = {
-        default = iso.system.build.isoImage;
         live = self.nixosConfigurations.live.config.system.build.dellLiveImage;
-        usb-test-dtb = iso.system.build.dellUsbDtb;
-        boot-probe-efi = iso.system.build.dellProbeEfi;
-        boot-probe-grub-config = iso.system.build.dellProbeGrubConfig;
-        fast-probe = import ./images/fast-probe.nix {
+        usb-test-dtb = import ./usb-test {
           pkgs = crossPkgs;
-          kernel = iso.boot.kernelPackages.kernel;
-          baselineDtb = iso.hardware.deviceTree.package;
-          usbDtbs = iso.system.build.dellUsbDtb;
-          grubEfi = iso.system.build.dellProbeEfi;
+          inherit kernelSource;
         };
         # Nothing references the cross-built userland once it is packed into
         # an image, so a garbage collection deletes it and the next build
