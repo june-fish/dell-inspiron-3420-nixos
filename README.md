@@ -19,12 +19,13 @@ bring-up tooling and notes it came out of. What works and what does not:
 CI (`.github/workflows/live-image.yml`) builds the live USB image
 (`packages.aarch64-linux.live`, natively on GitHub's arm64 runner) on every
 change to the system and kernel. Download it from the
-[releases](../../releases) (tagged versions) or from the artifacts of a
+[releases](../../releases) (tagged versions; how they are numbered and
+made: [docs/RELEASING.md](docs/RELEASING.md)) or from the artifacts of a
 [workflow run](../../actions/workflows/live-image.yml). Write it to a USB
 stick (everything on the stick is lost):
 
 ```sh
-sha256sum -c dell-inspiron-14-3420-live-*.img.zst.sha256
+sha256sum -c --ignore-missing SHA256SUMS
 zstd -d dell-inspiron-14-3420-live-*.img.zst
 sudo dd if=dell-inspiron-14-3420-live-<version>.img of=/dev/sdX bs=4M conv=fsync status=progress
 ```
