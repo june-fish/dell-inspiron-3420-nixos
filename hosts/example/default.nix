@@ -1,6 +1,9 @@
 # A minimal system for this laptop, as a starting point. The hardware module
 # (nixosModules.default) does the machine-specific work; everything here is
-# ordinary NixOS. Adjust the file systems to your installation.
+# ordinary NixOS. Adjust the file systems to your installation. For a flake
+# of your own that takes this module from a release tag and installs on the
+# laptop itself (native kernel from the binary cache): templates/default and
+# the README.
 { ... }:
 {
   # Build the kernel on an x86_64 machine (cross-compiled) instead of on the

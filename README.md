@@ -43,9 +43,9 @@ system the hardware module copies the Wi-Fi board file from Windows too
 
 ## Binary cache
 
-CI pushes the natively built kernel (the one used with the default
-`kernel.buildPlatform = null`) to a public Cachix cache, so a laptop can
-download it instead of compiling it for hours:
+CI pushes the kernel it builds natively on aarch64 (the one a system with
+the default `kernel.buildPlatform = null` uses) to a public Cachix cache,
+so a laptop can download it instead of compiling it for hours:
 
 ```nix
 nix.settings = {
@@ -56,28 +56,31 @@ nix.settings = {
 };
 ```
 
-For the first install, pass the same two settings to `nixos-install` or
-`nixos-rebuild` with `--option extra-substituters ...` and
-`--option extra-trusted-public-keys ...`. Only kernels CI has built are in
-it, so a local change to the kernel or its config is still built locally.
+A cache hit needs the same kernel derivation CI built: this repository's
+kernel tree and config (a release tag, or a commit on `main` whose `Live
+image` run has finished) **and the same nixpkgs**. Let your flake's
+`nixpkgs` input follow this flake's (`nixpkgs.follows = "dellimg/nixpkgs"`,
+as below); with a nixpkgs of your own the kernel is built locally. The
+cross-compiled kernel (`kernel.buildPlatform = "x86_64-linux"`) is a
+different derivation and is not in the cache either.
 
 ## Using it in your own configuration
 
 The flake exports one NixOS module, `nixosModules.default`. Importing it is
 enough to get the kernel, device tree, boot loader, firmware, power
 management and the GPU/audio fixes; your configuration supplies the rest
-(file systems, desktop, users).
+(file systems, desktop, users). Pin a release tag (see
+[docs/RELEASING.md](docs/RELEASING.md) for the version scheme):
 
 ```nix
 {
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     # git+https with submodules=1: the kernel tree is a submodule, which
-    # github: tarballs do not include.
-    dellimg = {
-      url = "git+https://github.com/june-fish/dell-inspiron-3420-nixos?submodules=1";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    # github: tarballs do not include. ?ref=main&submodules=1 follows
+    # development instead of a release.
+    dellimg.url = "git+https://github.com/june-fish/dell-inspiron-3420-nixos?ref=refs/tags/v2026.12.0&submodules=1";
+    # The nixpkgs the release was built and cached with.
+    nixpkgs.follows = "dellimg/nixpkgs";
   };
 
   outputs = { nixpkgs, dellimg, ... }: {
@@ -90,6 +93,13 @@ management and the GPU/audio fixes; your configuration supplies the rest
   };
 }
 ```
+
+`nix flake init -t "git+https://github.com/june-fish/dell-inspiron-3420-nixos?ref=refs/tags/v2026.12.0&submodules=1"`
+writes this `flake.nix` with a starting `configuration.nix`
+([templates/default](templates/default)), which also keeps the binary cache
+configured for later rebuilds. Moving to a newer release is changing the tag
+in `flake.nix` and `nix flake update dellimg`. Fetching the flake clones the
+kernel repository (about 3 GB in `~/.cache/nix`, once).
 
 Options (all under `hardware.dell-inspiron-14-3420`, defaults in brackets):
 
@@ -119,6 +129,81 @@ Options (all under `hardware.dell-inspiron-14-3420`, defaults in brackets):
 
 What the module expects from the machine: the EFI system partition mounted
 at `/boot`, and the Windows partition labelled `OS` (the factory layout).
+
+## Installing on the SSD
+
+From the live image, with the laptop itself doing the install. Everything
+except the kernel and the device trees comes from cache.nixos.org, the
+kernel from the binary cache above. The live system runs from RAM, so the
+steps below send Nix's git cache (about 3 GB: the kernel repository is a
+submodule, and `shallow=1` does not make that smaller) and its temporary
+files to the SSD; the flake's source (about 1.7 GB) is still copied into
+RAM once. These steps have not yet been run end to end on the hardware.
+
+1. Shrink Windows from inside Windows (keep it: the GPU and ADSP firmware
+   are copied from it, see `firmware.fromWindows`) and boot the live image.
+   Connect a USB Ethernet adapter or a tethering phone (the CI image has no
+   Wi-Fi) and become root (`sudo -i`).
+2. In the free space, make a FAT32 partition of type "EFI System" (1 GiB)
+   for the boot loader and one for the system, and label them as the
+   template's `configuration.nix` expects:
+
+   ```sh
+   lsblk -o NAME,SIZE,LABEL,PARTLABEL /dev/nvme0n1   # find the new partitions
+   mkfs.vfat -F 32 -n DELLBOOT /dev/nvme0n1pX
+   mkfs.ext4 -L nixos /dev/nvme0n1pY
+   mount /dev/disk/by-label/nixos /mnt
+   mkdir -p /mnt/boot && mount -o umask=0077 /dev/disk/by-label/DELLBOOT /mnt/boot
+   mkdir -p /mnt/var/tmp && export TMPDIR=/mnt/var/tmp XDG_CACHE_HOME=/mnt/var/tmp/cache
+   ```
+
+   Leave the Windows partitions, including its EFI partition and the one
+   labelled `OS`, alone.
+3. Fetch the template ([templates/default](templates/default)) for the
+   release you install and edit it: users, file systems if you chose
+   others, desktop:
+
+   ```sh
+   mkdir -p /mnt/etc/nixos && cd /mnt/etc/nixos
+   v=v2026.12.0
+   for f in flake.nix configuration.nix; do
+     curl -fLO "https://raw.githubusercontent.com/june-fish/dell-inspiron-3420-nixos/$v/templates/default/$f"
+   done
+   sed -i "s|refs/tags/v2026.12.0|refs/tags/$v|" flake.nix
+   nano configuration.nix
+   ```
+
+   (`nix flake init -t` gives the same two files, but fetches the whole
+   repository first.) Keeping them in a git repository of your own makes it
+   easy to move them to your desktop later; a flake in a git repository
+   sees only the files that are `git add`ed.
+4. Install, with the binary cache passed on the command line (the live
+   system does not know it yet):
+
+   ```sh
+   nixos-install --flake /mnt/etc/nixos#laptop \
+     --option extra-substituters https://dell-inspiron-3420-nixos.cachix.org \
+     --option extra-trusted-public-keys dell-inspiron-3420-nixos.cachix.org-1:+KUXUAhld8Ek8CHvR2RptbMZHHdZjhTlEWRYXCfEQqk=
+   nixos-enter --root /mnt -c 'passwd me'
+   rm -rf /mnt/var/tmp/cache
+   ```
+
+   If it starts compiling `linux-7.4...`, the kernel is not in the cache
+   (nixpkgs not following `dellimg/nixpkgs`, or CI has not finished that
+   commit): stop it and check, a native build takes hours.
+5. Add a firmware boot entry for the boot loader the module installed, and
+   reboot without the stick:
+
+   ```sh
+   efibootmgr -c -d /dev/nvme0n1 -p X -L "NixOS" -l '\EFI\dell-linux\grubaa64.efi'
+   ```
+
+   (`-p X`: the partition number of DELLBOOT.) The first boot copies the
+   Wi-Fi board file and the GPU/ADSP firmware from Windows.
+
+Later changes: `nixos-rebuild switch --flake /etc/nixos#laptop` on the
+laptop, or `--target-host` from another machine. A newer release: change
+the tag in `flake.nix`, `nix flake update dellimg`, rebuild.
 
 ## Your own live image, installing over SSH
 
@@ -182,6 +267,8 @@ NixOS configurations.
   [docs/usb-device-tree.md](docs/usb-device-tree.md) has the notes on the
   first one.
 - `ucm/`: the ALSA UCM profile.
+- `templates/default/`: the start of a configuration of your own
+  (`nix flake init -t`), with this flake as an input at a release tag.
 - `hosts/example/`: a minimal system using the module
   (`nixosConfigurations.example`).
 - `images/`: the live USB image, and an OpenZFS build that no

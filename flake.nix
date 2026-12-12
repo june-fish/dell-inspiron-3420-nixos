@@ -142,6 +142,13 @@
         ];
       };
 
+      # nix flake init -t <this flake>: a configuration of your own that
+      # imports nixosModules.default from a release tag (README).
+      templates.default = {
+        path = ./templates/default;
+        description = "NixOS configuration for the Dell Inspiron 14 3420 using this flake's hardware module";
+      };
+
       # nix fmt
       formatter = lib.genAttrs lintSystems (system: nixpkgs.legacyPackages.${system}.nixfmt-tree);
 
@@ -163,6 +170,17 @@
             find . -name '*.sh' -exec shellcheck {} +
             touch $out
           '';
+          # The template's configuration evaluates against this checkout
+          # (its flake.nix is the same module list with dellimg from a tag).
+          template = pkgs.writeText "dellimg-template-drv" (
+            builtins.unsafeDiscardStringContext
+              (lib.nixosSystem {
+                modules = [
+                  self.nixosModules.default
+                  ./templates/default/configuration.nix
+                ];
+              }).config.system.build.toplevel.drvPath
+          );
           device-trees = import ./usb-test {
             pkgs = if system == "x86_64-linux" then crossPkgs else nativePkgs;
             inherit kernelSource;
