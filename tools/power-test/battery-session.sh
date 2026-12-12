@@ -7,15 +7,17 @@
 # Each variant boots once through with-dtb.sh (pmeasure.sh, 90 s, backlight
 # 0) and is restored. Results go to logs/battery-session-<date>.txt. Stops if
 # the laptop goes back on the charger or someone logs in.
+# DELL_USER: the desktop user whose login session counts as "someone".
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
+: "${DELL_USER:?set DELL_USER to the desktop user on the laptop}"
 O=(-o ControlPath=none -o ControlMaster=no -o ConnectTimeout=15 -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR)
 mkdir -p logs
 log=logs/battery-session-$(date +%F).txt
 r() { ssh "${O[@]}" "root@$(tools/dell-ip.sh)" "$@"; }
 ready() {
   local h; h=$(date +%H); { [ "$h" -ge 9 ] || [ "$h" -lt 1 ]; } || return 1
-  r 'grep -q Discharging /sys/class/power_supply/qcom-battmgr-bat/status && ! loginctl list-sessions --no-legend | grep -q " june " && grep -q dell.dt=ssd /proc/cmdline' 2>/dev/null
+  r 'grep -q Discharging /sys/class/power_supply/qcom-battmgr-bat/status && ! loginctl list-sessions --no-legend | grep -q " '"$DELL_USER"' " && grep -q dell.dt=ssd /proc/cmdline' 2>/dev/null
 }
 echo "$(date -Is) waiting for battery + nobody logged in" >> "$log"
 until ready; do sleep 120; done
