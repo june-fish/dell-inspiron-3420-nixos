@@ -2,8 +2,11 @@
 
 A release is a signed tag `vYYYY.MM.N` on `main` plus a GitHub Release
 carrying the live USB image built from that tag, its checksums and
-generated notes. The tag is also what a flake can pin
-(`git+https://github.com/june-fish/dell-inspiron-3420-nixos?submodules=1&ref=refs/tags/v2026.12.0`).
+generated notes. The tag is also what a configuration of your own pins
+(`git+https://github.com/june-fish/dell-inspiron-3420-nixos?ref=refs/tags/v2026.12.0&submodules=1`,
+see the README). The release build pushes the tag's natively built kernel
+to the project's Cachix cache, so a system that pins the tag and follows
+its nixpkgs downloads the kernel instead of compiling it.
 
 Nothing is tagged or published automatically. A person decides, creates the
 tag and pushes it; the `Release` workflow builds from it and leaves a
