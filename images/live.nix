@@ -527,7 +527,7 @@ in
             configfile search search_fs_file echo test sleep loadenv efi_gop
         '';
 
-    # Raw FAT superfloppy, the same layout the fast probe boots from.
+    # Raw FAT superfloppy (no partition table).
     system.build.dellLiveImage =
       pkgs.runCommand "dell-live-nixos.img"
         {
