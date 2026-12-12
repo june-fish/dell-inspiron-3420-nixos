@@ -36,9 +36,12 @@ concurrency:
 permissions:
   contents: read
 
+# path: rather than the git checkout: from a clean git tree Nix fetches the
+# `linux` submodule again from its URL (all of it), instead of using the
+# checkout actions/checkout already made.
 env:
-  IMAGE: .#packages.aarch64-linux.live
-  KERNEL: .#nixosConfigurations.live-native.config.boot.kernelPackages.kernel
+  IMAGE: path:.#packages.aarch64-linux.live
+  KERNEL: path:.#nixosConfigurations.live-native.config.boot.kernelPackages.kernel
 
 jobs:
   eval:
@@ -52,8 +55,8 @@ jobs:
       - uses: cachix/install-nix-action@v32
       - name: Evaluate the images and the example system
         run: |
-          for a in "$IMAGE" .#packages.x86_64-linux.live \
-              .#nixosConfigurations.example.config.system.build.toplevel; do
+          for a in "$IMAGE" path:.#packages.x86_64-linux.live \
+              path:.#nixosConfigurations.example.config.system.build.toplevel; do
             echo "$a: $(nix eval --raw "$a.drvPath")"
           done
       - name: What the arm64 build has to build (the rest is substituted)
@@ -129,6 +132,9 @@ jobs:
           ls -l out
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: Disk usage
+        if: always()
+        run: df -h / /tmp
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.pack.outputs.name }}

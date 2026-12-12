@@ -4,6 +4,33 @@ Hardware support for running NixOS on the Dell Inspiron 14 3420, plus the
 bring-up tooling and notes it came out of. What works and what does not:
 [STATUS.md](STATUS.md).
 
+## Prebuilt images
+
+CI (`.github/workflows/live-image.yml`) builds the live USB image
+(`packages.aarch64-linux.live`, natively on GitHub's arm64 runner) on every
+change to the system and kernel. Download it from the
+[releases](../../releases) (tagged versions) or from the artifacts of a
+[workflow run](../../actions/workflows/live-image.yml). Write it to a USB
+stick (everything on the stick is lost):
+
+```sh
+sha256sum -c dell-inspiron-14-3420-live-*.img.zst.sha256
+zstd -d dell-inspiron-14-3420-live-*.img.zst
+sudo dd if=dell-inspiron-14-3420-live-<version>.img of=/dev/sdX bs=4M conv=fsync status=progress
+```
+
+Boot it from the firmware's one-time boot menu (Secure Boot off). There is
+no keyboard in GRUB: after 3 seconds it boots on its own, alternating on
+every power-on between the native-display entry and the known-good one.
+Loading the kernel and the large initrd takes a minute or two; the system
+then runs from RAM and logs in as `nixos` on the console. The CI image has
+no SSH keys (set a password with `passwd` to log in over SSH), no Tailscale
+and no Wi-Fi: the Wi-Fi board file cannot be redistributed. Use a USB
+Ethernet adapter or a tethering phone. GPU and ADSP firmware are copied from
+the Windows partition at boot, so keep Windows installed. On an installed
+system the hardware module copies the Wi-Fi board file from Windows too
+(`dell-wifi-board`); that service has not been tested on the hardware yet.
+
 ## Using it in your own configuration
 
 The flake exports one NixOS module, `nixosModules.default`. Importing it is
@@ -54,22 +81,20 @@ Options (all under `hardware.dell-inspiron-14-3420`, defaults in brackets):
   partition at every boot. Keep Windows installed (it can be shrunk):
   without these files there is no GPU acceleration and no battery
   information.
-- `firmware.wifiBoardFile` [null]: the QCA6390 Wi-Fi board file. Qualcomm's
-  and not redistributable, so it is not in this repository. null: copied from
-  the Windows partition (`bdwlan.elf`) on the first boot, saved in
-  `/var/lib/dell-firmware`, and the Wi-Fi driver is reloaded. Or give a path
-  to the file (it then lands in the Nix store: keep that configuration
-  private).
+- `firmware.wifiBoardFile` [null]: the QCA6390 Wi-Fi board file
+  (Qualcomm's, not redistributable). null: copied from the Windows partition
+  (`bdwlan.elf`) on the first boot, saved in `/var/lib/dell-firmware`, and
+  the Wi-Fi driver is reloaded. Or give a path to the file (it then lands in
+  the Nix store).
 
 What the module expects from the machine: the EFI system partition mounted
 at `/boot`, and the Windows partition labelled `OS` (the factory layout).
 
-## Private files
+## Using it in your own flake
 
-Nothing private or proprietary is in this repository: no keys, no secrets,
-and none of Qualcomm's or Dell's files (the firmware is copied from your own
-Windows partition, the ACPI tables can be dumped with `tools/acpidump`). Keep
-your own system in a flake of your own that takes this one as an input:
+Keep your system in a flake of your own that takes this one as an input. The
+live image can be extended the same way, with your SSH public keys for
+`root` and `nixos` (its options: `dellLive` in `images/live.nix`):
 
 ```nix
 {
@@ -78,7 +103,6 @@ your own system in a flake of your own that takes this one as an input:
     nixosConfigurations.laptop = lib.nixosSystem {
       modules = [ dellimg.nixosModules.default ./configuration.nix ];
     };
-    # The live image with your SSH keys (options: images/live.nix, dellLive).
     nixosConfigurations.live = dellimg.nixosConfigurations.live.extendModules {
       modules = [ { dellLive.authorizedKeyFiles = [ ./ssh-authorized-keys ]; } ];
     };
@@ -86,9 +110,19 @@ your own system in a flake of your own that takes this one as an input:
 }
 ```
 
-`tools/install-ssd.sh` installs and deploys from such a flake over SSH:
-`DELLIMG_FLAKE=path:/your/flake DELLIMG_CONFIG=laptop tools/install-ssd.sh deploy`
-(this checkout is then used as the `dellimg` input).
+`tools/install-ssd.sh` installs and deploys over SSH. `DELLIMG_FLAKE` names
+your flake (this checkout is then used as its `dellimg` input),
+`DELLIMG_CONFIG` the configuration in it (default: `example`, this
+repository's `hosts/example`), and `DELLIMG_TAILSCALE_SECRET` an optional
+sops file with a `tailscale_authkey` for the installed system:
+
+```sh
+DELLIMG_FLAKE=path:/your/flake DELLIMG_CONFIG=laptop tools/install-ssd.sh deploy
+```
+
+The firmware the hardware needs comes from the machine's own Windows
+partition (see the `firmware.*` options above); the ACPI tables can be
+dumped with `tools/acpidump`.
 
 ## Layout
 
@@ -104,5 +138,18 @@ your own system in a flake of your own that takes this one as an input:
 ## License
 
 GPL-2.0-only ([LICENSE](LICENSE)), except files that carry their own SPDX
-line: the device trees are BSD-3-Clause, like the kernel's `sc8180x.dtsi`
-they build on. The kernel tree in the `linux` submodule has its own terms.
+line:
+
+- The device trees are BSD-3-Clause, like the kernel's sc8180x device trees
+  they build on ([LICENSES/BSD-3-Clause](LICENSES/BSD-3-Clause)). Those that
+  copy parts of the kernel's `sc8180x.dtsi`, `sc8180x-pmics.dtsi` or the
+  Lenovo Flex 5G board file keep those files' copyright lines.
+- The ALSA UCM profile in `ucm/` is BSD-3-Clause, based on
+  [alsa-ucm-conf](https://github.com/alsa-project/alsa-ucm-conf)'s sdm845
+  (Lenovo Yoga C630) profile and its WCD934x/WSA881x sequences.
+- `tools/swr-test/qcom.c` and `tools/altmode-debug/pmic_glink_altmode.c`
+  are modified copies of Linux drivers, under the drivers' own licence and
+  copyright; their headers say what was changed.
+- A `.patch` file is under the licence of the project it patches.
+
+The kernel tree in the `linux` submodule has its own terms (its `COPYING`).
