@@ -2,8 +2,8 @@
 
 Taken on 2026-10-12 from the Dell Inspiron 14 3420's internal SSD, read-only,
 before any plan to repartition it. **Location: `~/dell3420-windows-backup/`
-on the desktop (`desktop`), outside this repository.** It contains Qualcomm and
-Dell proprietary files: keep it private, do not commit or redistribute.
+on the desktop, outside this repository.** It contains Qualcomm and Dell
+proprietary files: keep it private, do not commit or redistribute.
 
 | File | What it is |
 |---|---|
@@ -18,6 +18,8 @@ Not backed up: the Windows recovery partition (1.1 GiB), `C:\Recovery`
 
 ## The SSD has firmware partitions: do not wipe the whole disk
 
+The factory layout, as it was when the backup was taken:
+
 ```
 p1   1M  ImageFV          firmware volume (ELF)
 p2  16M  ADSP             FAT with adsp.bNN, loaded by UEFI
@@ -29,10 +31,11 @@ p7 237G  Windows (NTFS, label OS)
 p8 1.1G  Windows recovery
 ```
 
-Partitions 1-4 are read by the machine's firmware. Any future install must
-leave them alone (delete/shrink only p5-p8). `ntfsresize` from Linux cannot
-shrink p7 (it fails reading MFT record 16), so making room for a dual boot
-has to be done from Windows Disk Management.
+Partitions 1-4 are read by the machine's firmware. Any install must leave
+them alone (delete/shrink only p5-p8). Stock `ntfsresize` cannot shrink p7
+(it fails reading MFT record 16); `tools/shrink-windows-ntfs.sh` does it
+with a patched one (`tools/windows-shrink/`). The layout after the shrink,
+with the NixOS partitions, is in the header of `tools/install-ssd.sh`.
 
 ## Files Linux currently needs from Windows
 
@@ -41,3 +44,6 @@ has to be done from Windows Disk Management.
   `firmware.wifiBoardFile`. Not stored in this repository.
 - `qcdx8180.inf_*/qcdxkmsuc8180.mbn`: GPU zap shader; fetched from the
   Windows partition at boot by `dell-gpu-firmware`, not stored in the repo.
+- `qcsubsys_ext_adsp8180.inf_*/qcadsp8180.mbn` and
+  `qcsubsys_ext_cdsp8180.inf_*/qccdsp8180.mbn`: the ADSP and CDSP images,
+  fetched by the same service.

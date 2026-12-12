@@ -14,7 +14,7 @@ Updated 2026-12-12.
 | Internal keyboard, touchpad | Works | I2C HID |
 | NVMe SSD | Works at x4 on the installed system | firmware-trained Gen3 x4 link used through a generic ECAM host (`sc8180xp-dell-ssd.dtb`, kernel `snps,dw-pcie-ecam-rp`): 2.1 GB/s sequential vs 1.5 GB/s at x2 with qcom-pcie; INTx only (one queue, 67k vs 77k 4K IOPS). Live/USB boots still use qcom-pcie at x2 |
 | microSD slot | Works (2026-12-12): card detect, automount, UHS-I SDR104 at 1.8 V (60-64 MB/s read on a SanDisk 128 GB card, 23 MB/s before in high-speed mode) | ACPI SDC2 (QCOM2466): sdhci-msm (sm8150 node), L17E 2.96 V card / L6C 1.8-2.95 V I/O rails, card detect TLMM 96 active low; GCC SDCC RCGs needed CLK_OPS_PARENT_ENABLE (kernel fix); the UHS modes are enabled in the device tree because the controller's capability register leaves them out |
-| Wi-Fi | Works | board file bundled; QCA6390 (ath11k) on 5 GHz: 1170 Mbit/s link, 83 down / 188 up measured (2026-10-15) |
+| Wi-Fi | Works | needs the board file from Windows (`firmware.wifiBoardFile`, README); QCA6390 (ath11k) on 5 GHz: 1170 Mbit/s link, 83 down / 188 up measured (2026-10-15) |
 | USB-A, USB 2 on USB-C | Works | |
 | USB 3 speed, USB-C orientation | Works (`typec` tree, default `display` entry) | QMP combo PHYs as orientation switches, PI3USB102 SBU muxes, pmic_glink connector graphs (same Type-C design as the Lenovo Flex 5G); stick at 5 Gb/s, dock hub at 10 Gb/s |
 | RTC | Works | offset from UEFI variable |
@@ -62,13 +62,18 @@ saving not yet measured. Unused clocks: dropping clk_ignore_unused hangs early.
 
 ## What is on the USB stick
 
-- Live image (runs from RAM). Entries: `known-good`, and `test` (ADSP tree:
-  battery/charging, but the stick drops off USB once the ADSP starts).
-- A full NixOS + GNOME system (root on the stick, SSH keys installed),
-  Adreno-rendered.
-- Boots alternate between `display` and `known-good`. Entry `ssd` hands
-  over to the SSD system's GRUB; `tools/boot-ssd-once.sh` selects it for one
-  boot (grubenv `oneshot`), since the firmware ignores `BootNext`.
+The live image (`images/live.nix`; runs from RAM). Its GRUB entries:
+
+- `display` (`typec` tree: native display, ADSP, Type-C) and `known-good`
+  (`thermal` tree): boots alternate between these two.
+- `test` and `test-verbose` (`adsp` tree: battery/charging, but the stick
+  drops off USB once the ADSP starts).
+- `ssd` hands over to the SSD system's GRUB; `tools/boot-ssd-once.sh`
+  selects it for one boot (grubenv `oneshot`), since the firmware ignores
+  `BootNext`.
+
+Every device tree is on the stick (`/boot/dtb`), so an entry can be pointed
+at another one by hand.
 
 ## Installed system (internal SSD)
 
@@ -85,8 +90,20 @@ Windows; with the stick plugged in, reach the SSD with
 
 `usb` -> `usbc` -> `pcie` -> `wifi` -> `kbd` -> `gpu` -> `hw` (cpufreq, lid)
 -> `bt` (SMMU pass-through helper; Bluetooth) -> `pmic` (RTC,
-backlight) -> `thermal` (default; includes the watchdog) -> `adsp-probe`
--> `adsp` -> `audio-apr` -> `audio-dsp` -> `audio-codec` -> `audio`.
+backlight) -> `thermal` (the live image's known-good tree; includes the
+watchdog) -> `adsp-probe` -> `adsp` -> `audio-apr` -> `audio-dsp` ->
+`audio-codec` -> `audio`.
+
+The native display is a layer that goes on top of any of these: `dispcc`
+-> `display` on `thermal`, `adsp-display` on `adsp`, `typec` (`adsp-display`
+plus USB3 and DisplayPort on the Type-C ports), `typec-audio` (the same on
+`audio`). `ssd`, the installed system's tree, is `typec-audio` with the
+NVMe on the firmware-trained link, CPU idle states and bandwidth votes, the
+PMIC ADCs, the touchscreen, the embedded controller, the microSD slot and eight
+interconnect providers. `usb-test/default.nix` builds them all, with the
+test trees that branch off (`wdt`, `pwrkey`, `usbss`, `btuart`, `btrails`,
+`adsp-idle`, `adsp-cluster`) and the diagnostic variants of the first USB
+tree.
 
 ## Local kernel patches (`linux/`, branch `dellimg`)
 
