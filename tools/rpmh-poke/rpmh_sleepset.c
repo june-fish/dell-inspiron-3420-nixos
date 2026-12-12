@@ -3,9 +3,11 @@
  * rpmh_sleepset: override RPMh sleep/wake-set votes while entering s2idle
  * (bring-up aid for finding what keeps the SoC out of its sleep states).
  *
- *   insmod rpmh_sleepset.ko votes=cx.lvl:0:7,mx.lvl:0:7
+ *   insmod rpmh_sleepset.ko votes=cx.lvl:0:7,mx.lvl:0:7,lnbclka2+4:0:1
  *
- * Each entry is resource:sleep:wake. While a suspend to idle is in progress,
+ * Each entry is resource[+offset]:sleep:wake; the resource is a cmd-db name
+ * or a raw address (0x...). The offset selects a register of the resource
+ * (regulators and clock buffers: +4 is the enable register). While a suspend to idle is in progress,
  * every CPU that enters a power-down idle state rewrites these votes in the
  * RPMh driver's cache, just before rpmh-rsc (lower notifier priority) flushes
  * the cache to the sleep and wake TCS on the last CPU. A driver that wrote
@@ -19,7 +21,7 @@
 #include <soc/qcom/rpmh.h>
 #include <soc/qcom/tcs.h>
 
-#define MAX_VOTES 16
+#define MAX_VOTES 48
 
 static char *votes = "";
 module_param(votes, charp, 0444);
@@ -68,6 +70,14 @@ static int __init sleepset_init(void)
 	while ((tok = strsep(&s, ",")) && nv < MAX_VOTES) {
 		char *name = strsep(&tok, ":");
 		char *sl = strsep(&tok, ":");
+		char *offs = name;
+		u32 off = 0;
+
+		name = strsep(&offs, "+");
+		if (offs && kstrtou32(offs, 0, &off)) {
+			ret = -EINVAL;
+			break;
+		}
 
 		if (!name || !*name)
 			continue;
@@ -76,13 +86,15 @@ static int __init sleepset_init(void)
 			ret = -EINVAL;
 			break;
 		}
-		v[nv].addr = cmd_db_read_addr(name);
+		if (kstrtou32(name, 0, &v[nv].addr))
+			v[nv].addr = cmd_db_read_addr(name);
 		if (!v[nv].addr) {
 			pr_err("rpmh_sleepset: no cmd-db resource '%s'\n", name);
 			ret = -ENOENT;
 			break;
 		}
-		pr_info("rpmh_sleepset: %s (0x%x): sleep %u, wake %u\n", name,
+		v[nv].addr += off;
+		pr_info("rpmh_sleepset: %s (0x%x): sleep %#x, wake %#x\n", name,
 			v[nv].addr, v[nv].sleep, v[nv].wake);
 		nv++;
 	}

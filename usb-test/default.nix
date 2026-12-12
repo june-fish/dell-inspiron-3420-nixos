@@ -526,6 +526,7 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
   fdtget $c /psci/power-domain-cpu-cluster0 domain-idle-states >/dev/null
   fdtget $c /cpus/cpu@700 power-domains >/dev/null
   fdtget $c /soc/rsc@18200000 power-domains >/dev/null
+  test "$(fdtget -t i $c /soc/rsc@18200000 qcom,tcs-config)" = "2 2 0 3 1 3 3 0"
   test "$(fdtget -t x $c /cpus/domain-idle-states/cluster-sleep-0 arm,psci-suspend-param)" = 41000044
   # The probe tree must not be able to start or vote for anything.
   c=$out/sc8180xp-dell-adsp-probe.dtb
@@ -1099,8 +1100,17 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
 &{/cpus/cpu@500} { power-domains = <&cpu_pd5>; power-domain-names = "psci"; };
 &{/cpus/cpu@600} { power-domains = <&cpu_pd6>; power-domain-names = "psci"; };
 &{/cpus/cpu@700} { power-domains = <&cpu_pd7>; power-domain-names = "psci"; };
-/* rpmh-rsc writes the sleep and wake votes when the cluster domain goes down */
-&{/soc/rsc@18200000} { power-domains = <&cluster_pd>; };
+/* rpmh-rsc writes the sleep and wake votes when the cluster domain goes down.
+ * This DRV has eight TCSes of 16 commands (DRV_PRNT_CHLD_CONFIG reads
+ * 0x800c8104). Upstream's sc8180x.dtsi uses four of them, one each for the
+ * sleep and the wake set, and the sleep set does not fit once more than 16
+ * resources differ between sleep and wake: the flush fails and the cluster
+ * state is never entered. Three and three, as sm8150.dtsi has it.
+ * (ACTIVE_TCS 2, SLEEP_TCS 0, WAKE_TCS 1, CONTROL_TCS 3) */
+&{/soc/rsc@18200000} {
+	power-domains = <&cluster_pd>;
+	qcom,tcs-config = <2 2>, <0 3>, <1 3>, <3 0>;
+};
 /* The PMIC arbiter's interrupt (GIC SPI 481) is PDC pin 1. Through the PDC
  * the RTC alarm and the power key can wake the SoC from its sleep state. */
 &{/soc/spmi@c440000} {
@@ -1173,6 +1183,7 @@ DTS
   test "$(fdtget -t s $c /psci compatible)" = arm,psci-1.0
   fdtget $c /cpus/cpu@700 power-domains >/dev/null
   fdtget $c /soc/rsc@18200000 power-domains >/dev/null
+  test "$(fdtget -t i $c /soc/rsc@18200000 qcom,tcs-config)" = "2 2 0 3 1 3 3 0"
   test "$(fdtget -t x $c /cpus/domain-idle-states/cluster-sleep-1 arm,psci-suspend-param)" = 4100a344
   test "$(fdtget -t x $c /soc/spmi@c440000 interrupts-extended | cut -d' ' -f2-)" = "1 4"
   test "$(fdtget -t s $c /soc/mmc@8804000 compatible)" = "qcom,sm8150-sdhci qcom,sdhci-msm-v5"
