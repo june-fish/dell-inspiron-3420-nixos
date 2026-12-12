@@ -139,9 +139,13 @@ The drain did come down, though. `drain.sh 2400` on battery with all of the
 above and the four extra rails released (watchdog in pet mode, so a wake
 every 10 s on top of the ADSP's): 0.352 Wh over 1413 s asleep = **0.90 W**,
 against 1.67 W before, with the AOP counters still at 0 and the cluster
-state entered 236 times. It is one run over one gauge percent, and it does
-not say which change did it: the same run without `rpmh_sleepset` (what a
-plain boot of this tree gives) is the next measurement to make.
+state entered 236 times. **That figure is only a lower bound**: its "tick B"
+came 1.2 s after the resume, which is the gauge catching up on the sleep,
+not a new percent (the gauge's value is stale for a few seconds after a
+resume). The sleep used somewhere between one and two percents, 0.9 to
+1.8 W. `drain.sh` now waits `SETTLE` seconds (20) after the resume before
+it takes the level, and reports both the tick-to-tick figure and the bounds
+from the level at resume.
 
 Things that reset the machine and are not worth repeating: reading a clock
 controller's whole `registers` file in regmap debugfs (`af00000`); an
