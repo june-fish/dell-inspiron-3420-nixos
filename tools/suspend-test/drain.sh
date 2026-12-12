@@ -36,7 +36,7 @@ elif [ -w $p/suspend_pet_s ]; then
   echo Y > $p/keep_running_in_suspend; echo $((secs + 120)) > $p/suspend_pet_s; wd=pet
 elif [ $secs -le 25 ]; then echo Y > $p/keep_running_in_suspend; wd=keep
 else echo N > $p/keep_running_in_suspend; wd=none; fi
-say "=== drain secs=$secs wd=$wd tag=$tag keep_on='$(cat /sys/module/core/parameters/sleep_keep_on)' $(uname -r) $(readlink /run/current-system | cut -c12-19) bl=$(cat /sys/class/backlight/*/brightness)"
+say "=== drain secs=$secs wd=$wd tag=$tag ec_notify=$(cat /sys/module/dell_inspiron_3420_ec/parameters/standby_notify 2>/dev/null) sleep_release=$(cat /sys/module/rpmhpd/parameters/sleep_release 2>/dev/null) sleepset=$(cat /sys/module/rpmh_sleepset/parameters/votes 2>/dev/null) keep_on='$(cat /sys/module/core/parameters/sleep_keep_on)' $(uname -r) $(readlink /run/current-system | cut -c12-19) bl=$(cat /sys/class/backlight/*/brightness)"
 # Phase A: wait for a tick.
 c0=$(cat $b/capacity); n=0
 [ -n "${ATTICK:-}" ] || while [ "$(cat $b/capacity)" = "$c0" ]; do sleep 1; n=$((n+1)); [ $n -gt 1500 ] && { say "no tick in 25 min"; exit 1; }; done
