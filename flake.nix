@@ -45,17 +45,31 @@
         }
       );
 
-      # The live/iso images take the cross package set as their pkgs.
-      imageSystem =
-        modules:
+      # The same images built natively on aarch64 (CI, on GitHub's arm64
+      # runners): the userland then comes from cache.nixos.org and only the
+      # kernel and the image itself are built.
+      nativePkgs = import nixpkgs {
+        system = "aarch64-linux";
+        config.allowUnfree = true;
+      };
+      nativeKernel = nativePkgs.linuxPackagesFor (
+        import ./nix/kernel.nix {
+          pkgs = nativePkgs;
+          src = kernelSource;
+        }
+      );
+
+      # The live/iso images take the given package set as their pkgs.
+      imageSystemWith =
+        pkgs: kernelPackages: modules:
         lib.nixosSystem {
           system = "aarch64-linux";
           specialArgs = {
-            pkgs = crossPkgs;
-            inherit kernelSource;
+            inherit pkgs kernelSource;
           };
-          modules = modules ++ [ { boot.kernelPackages = crossKernel; } ];
+          modules = modules ++ [ { boot.kernelPackages = kernelPackages; } ];
         };
+      imageSystem = imageSystemWith crossPkgs crossKernel;
 
       iso = self.nixosConfigurations.iso.config;
     in
@@ -79,6 +93,9 @@
       // {
         # RAM-booted live image on the boot stick.
         live = imageSystem [ ./images/live.nix ];
+        # The live image built natively, without SSH keys, Wi-Fi board file
+        # or Tailscale secret: what CI builds and publishes.
+        live-native = imageSystemWith nativePkgs nativeKernel [ ./images/live.nix ];
         # Boot probe ISO (acpi=off, the first bring-up device tree).
         iso = imageSystem [
           (
@@ -111,6 +128,10 @@
           )
         ];
       };
+
+      # nix build .#packages.aarch64-linux.live (on an aarch64 host)
+      packages.aarch64-linux.live =
+        self.nixosConfigurations.live-native.config.system.build.dellLiveImage;
 
       packages.x86_64-linux = {
         default = iso.system.build.isoImage;
