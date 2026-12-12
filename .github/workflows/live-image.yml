@@ -77,7 +77,11 @@ jobs:
             /opt/hostedtoolcache /usr/local/share/boost /usr/local/share/powershell \
             /usr/share/swift /usr/local/julia* /opt/az /opt/microsoft /opt/google || true
           sudo docker image prune --all --force >/dev/null 2>&1 || true
-          df -h /
+          # The kernel build tree (with debug info) is the largest thing
+          # here. Build in /mnt, which on GitHub's runners is a separate
+          # temporary disk when there is one (and on / otherwise).
+          sudo install -d -m 0755 /mnt/nix-build
+          df -h / /mnt
       - uses: actions/checkout@v7
         with:
           submodules: true
@@ -86,6 +90,7 @@ jobs:
           extra_nix_config: |
             max-jobs = 2
             cores = 0
+            build-dir = /mnt/nix-build
       - name: Kernel cache key
         id: kernel
         run: |
@@ -134,7 +139,7 @@ jobs:
           echo "name=$name" >> "$GITHUB_OUTPUT"
       - name: Disk usage
         if: always()
-        run: df -h / /tmp
+        run: df -h / /mnt
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.pack.outputs.name }}
