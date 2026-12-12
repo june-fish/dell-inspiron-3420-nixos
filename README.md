@@ -1,4 +1,14 @@
-# dellimg: NixOS on the Dell Inspiron 14 3420 (Snapdragon SC8180XP)
+# NixOS on the Dell Inspiron 14 3420 (Snapdragon SC8180XP)
+
+**WARNING WARNING WARNING**: this repo (and the `linux/` submodule's commits) was
+almost entirely written by AI with very little human oversight. Don't expect
+this to work well. If you don't want this machine to only work because of
+vibe-coded patches, great! So do I! One day when I have more time I might write
+some! But if you're reading this, you can probably get around to it a lot sooner
+than I can. So go for it, ignore all this, write real code! But if you just wanna
+use Linux and you ended up with this machine somehow, read on at your own peril.
+The rest of these words are not my words, they are Claude's words. I do not claim
+credit for them.
 
 Hardware support for running NixOS on the Dell Inspiron 14 3420, plus the
 bring-up tooling and notes it came out of. What works and what does not:
