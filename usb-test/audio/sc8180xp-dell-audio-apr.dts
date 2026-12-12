@@ -4,7 +4,7 @@
  *
  * Layering: adsp tree -> this -> audio-dsp -> audio-codec -> audio (final).
  * Build exactly like the adsp tree (rpmhpd left enabled, see
- * usb-test/audio/default.nix.snippet). No generate-soc.py change: upstream
+ * usb-test/default.nix). No generate-soc.py change: upstream
  * sc8180x.dtsi has no audio nodes at all, so everything is written out here.
  *
  * Why APR/"Elite" and not AudioReach: the image is ADSP.HT.5.1 (same family

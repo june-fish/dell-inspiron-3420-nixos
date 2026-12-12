@@ -33,7 +33,7 @@
  * So the buffer comes from dma-direct (32-bit coherent mask -> below 4 GiB,
  * which the "| sid << 32" encoding needs), its DMA address is the physical
  * address, and the pass-through entry makes the DSP's view identical.
- * default.nix must NOT fdtput -d this property (the snippet has a test).
+ * default.nix must NOT fdtput -d this property (it has a test for that).
  *
  * ---- test (silent) ---------------------------------------------------------
  *   modprobe snd-soc-spdif-tx        (if not auto-loaded by the DT alias)

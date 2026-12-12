@@ -37,9 +37,9 @@
  *     no-IOMMU configuration") msm_kms_init_vm() returns -ENODEV without an
  *     IOMMU and DPU refuses to initialise; the old "phys contig buffers"
  *     fallback and its VRAM allocator are gone from msm_gem.c. On this
- *     machine the apps SMMU driver cannot be used, so
- *     display/0001-drm-msm-kms-scan-out-without-an-IOMMU.patch restores a
- *     minimal version of it (module parameter msm.kms_no_iommu=1).
+ *     machine the apps SMMU driver cannot be used, so the dellimg kernel
+ *     ("drm/msm: scan out without an IOMMU") restores a minimal version of
+ *     it (module parameter msm.kms_no_iommu=1).
  *  2. cma=256M on the kernel command line (scanout buffers come from CMA).
  *  3. Nothing may still depend on the firmware framebuffer when msm loads.
  *

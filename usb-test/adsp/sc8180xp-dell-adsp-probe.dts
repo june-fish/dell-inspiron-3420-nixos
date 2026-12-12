@@ -3,8 +3,8 @@
  * starts? Nothing here loads, starts or stops it, and nothing here needs
  * rpmhpd, an interconnect provider, the BCM voter or the apps SMMU.
  *
- * Needs usb-test/adsp/generate-soc.patch (labels apss_shared, aoss_qmp,
- * remoteproc_adsp and the unlabelled root node smp2p-lpass).
+ * Needs generate-soc.py to emit apss_shared, aoss_qmp, remoteproc_adsp and
+ * the unlabelled root node smp2p-lpass.
  *
  * Why it is an open question. The SSD has "ADSP"/"BACKUP_ADSP" partitions
  * (image/adsp.mdt + adsp.b00..b18) for the UEFI's own PIL loader, so
