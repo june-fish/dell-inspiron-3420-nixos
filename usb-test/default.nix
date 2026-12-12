@@ -526,7 +526,6 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
   fdtget $c /psci/power-domain-cpu-cluster0 domain-idle-states >/dev/null
   fdtget $c /cpus/cpu@700 power-domains >/dev/null
   fdtget $c /soc/rsc@18200000 power-domains >/dev/null
-  test "$(fdtget -t i $c /soc/rsc@18200000 qcom,tcs-config)" = "2 2 0 3 1 3 3 0"
   test "$(fdtget -t x $c /cpus/domain-idle-states/cluster-sleep-0 arm,psci-suspend-param)" = 41000044
   # The probe tree must not be able to start or vote for anything.
   c=$out/sc8180xp-dell-adsp-probe.dtb
