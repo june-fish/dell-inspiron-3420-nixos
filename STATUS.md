@@ -21,7 +21,7 @@ Updated 2026-12-11.
 | Battery, charging status | Works in the ADSP tree | Linux boots the ADSP itself; strings decoded (BYD, DELL 2VKW931T; firmware pads with Z/?) since kernel c94e508b |
 | USB-C port control (UCSI) | Works | with the `typec` tree the stick no longer drops off when the ADSP starts |
 | Fn hotkeys | Standard HID, key-press test pending | The keyboard controller (ENE, `hid-over-i2c 6243:0001`) sends volume/mute/brightness/media keys as a consumer-control report and the airplane key as a wireless-radio button; both land in the keyboard's evdev node. A vendor report (0xFF00) reaches hidraw only. No keyboard backlight on this model |
-| Embedded controller | Reachable from user space (`dell-ec`), no kernel driver | Second interface of the ENE controller: I2C 0x70 on ACPI `IC10` (`i2c@a84000`, `usb-test/ec`). Same protocol as the Yoga C630 EC. RAM read/write, the "OS present" flag and Windows' screen-off/on notifications work; its RAM holds no battery data (battery is on the PMIC side) and its SMBus bridge has nothing behind it |
+| Embedded controller | Kernel driver (`dell-inspiron-3420-ec`, dellimg kernel) | Second interface of the ENE controller: I2C 0x70 on ACPI `IC10` (`i2c@a84000`, `usb-test/ec`), event line on TLMM 8. Same protocol as the Yoga C630 EC. The driver does what the ACPI tables make Windows do: it sets the "OS present" flag while bound, sends the screen-off/on and standby entry/exit notifications around system sleep (`standby_notify` module parameter), and fetches the EC's events. That is all this EC offers: its RAM holds no battery, fan, thermal or keyboard-backlight data (battery and charger are on the PMIC side, `qcom_battmgr`), and its SMBus bridge has nothing behind it, so there is no charge-limit control either. `dell-ec` reads the RAM through the driver's regmap |
 | Fingerprint reader, WWAN, SLPI sensors, HDMI | Not fitted | Windows never enumerated any of them on this unit (SYSTEM hive); the Goodix fingerprint driver in the driver store is for an optional part |
 | Hardware video codec (Venus) | No driver | sm8150/sc8180x generation is not supported by mainline venus/iris; a port, not bring-up |
 | TPM 2.0 (firmware TPM) | No driver | ACPI TPM2 start method 9 in TrustZone; nothing in mainline speaks it and the machine boots with `acpi=off` |
@@ -91,7 +91,7 @@ backlight) -> `thermal` (default; includes the watchdog) -> `adsp-probe`
 
 QSEECOM allow-list entry, msm dumb buffers sized for freedreno's row alignment, I2C GENI `no_dma`, rpmhpd keeps boot votes with
 `pd_ignore_unused`, firmware-SMMU pass-through helper, UCSI registration
-retry, `qcom_wdt.early_enable`, eGPIO ownership for TLMM 155-174 (Bluetooth enable; upstream candidate). Speakers (2026-12-11): qcom-rpmh-regulator sends enable votes only to
+retry, `qcom_wdt.early_enable`, eGPIO ownership for TLMM 155-174 (Bluetooth enable; upstream candidate). Embedded controller driver (`drivers/platform/arm64/dell-inspiron-3420-ec.c`). Speakers (2026-12-11): qcom-rpmh-regulator sends enable votes only to
 VRM resources that cmd-db marks as on/off-only (aux class 2: here smpc8, ldoc1,
 ldoc8, ldoe7, ldoe14, ldoe15); describing one of them as an ordinary regulator
 stops the boot. soundwire-qcom resets the controller when the link does not
