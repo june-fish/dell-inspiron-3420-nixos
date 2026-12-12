@@ -1,9 +1,9 @@
 # Builds the live USB image (nixosConfigurations.live-native, without SSH
 # keys, Wi-Fi board file or Tailscale secret) natively on GitHub's arm64
 # runner. Userland comes from cache.nixos.org; the kernel is built here
-# (2-3 h on 4 vCPU) and kept in the Actions cache, so later runs with the
-# same kernel derivation skip it. The image is uploaded as a workflow
-# artifact, and attached to a GitHub Release for v* tags (or by hand from
+# (2-3 h on 4 vCPU) and pushed to the project's Cachix cache, so later
+# runs with the same kernel derivation download it. The image is uploaded
+# as a workflow artifact, and attached to a GitHub Release for v* tags (or by hand from
 # workflow_dispatch with "release" set).
 name: Live image
 
@@ -67,6 +67,8 @@ jobs:
     needs: eval
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
+    env:
+      HAVE_CACHIX_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN != '' }}
     outputs:
       version: ${{ steps.pack.outputs.version }}
     steps:
@@ -91,38 +93,28 @@ jobs:
             max-jobs = 2
             cores = 0
             build-dir = /mnt/nix-build
-      - name: Kernel cache key
-        id: kernel
-        run: |
-          drv=$(nix eval --raw "$KERNEL.drvPath")
-          echo "key=kernel-aarch64-$(basename "$drv" .drv)" >> "$GITHUB_OUTPUT"
-      - name: Restore the kernel
-        id: restore
-        uses: actions/cache/restore@v6
+      # The kernel is the only thing here not on cache.nixos.org. It is
+      # kept in the project's public Cachix cache, so later runs (and
+      # anyone building the kernel natively) download it instead of
+      # compiling it. Only the kernel is pushed, to stay inside the cache's
+      # size limit; runs without the secret (forks) only read from it.
+      - uses: cachix/cachix-action@v18
         with:
-          path: /tmp/kernel-cache
-          key: ${{ steps.kernel.outputs.key }}
-      - name: Import the kernel from the cache
-        if: steps.restore.outputs.cache-hit == 'true'
-        run: |
-          # shellcheck disable=SC2016
-          paths=$(nix eval --raw "$KERNEL" --apply 'k: toString (map (o: k.${o}) k.outputs)')
-          # shellcheck disable=SC2086
-          nix copy --no-check-sigs --from file:///tmp/kernel-cache $paths
+          name: dell-inspiron-3420-nixos
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
       - name: Build the kernel
-        run: nix build -L --no-link "$KERNEL^*"
-      - name: Save the kernel
-        if: steps.restore.outputs.cache-hit != 'true'
+        run: nix build -L --no-link "$KERNEL^out,modules"
+      - name: Push the kernel to Cachix
+        # A step's own env is not visible to its if:, so the secret is
+        # tested through the job-level variable below.
+        if: env.HAVE_CACHIX_TOKEN == 'true'
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         run: |
           # shellcheck disable=SC2046
-          nix copy --to 'file:///tmp/kernel-cache?compression=zstd' \
-            $(nix build --no-link --print-out-paths "$KERNEL^*")
-          du -sh /tmp/kernel-cache
-      - if: steps.restore.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: /tmp/kernel-cache
-          key: ${{ steps.kernel.outputs.key }}
+          cachix push dell-inspiron-3420-nixos \
+            $(nix build --no-link --print-out-paths "$KERNEL^out,modules")
       - name: Build the image
         run: nix build -L --out-link result-live "$IMAGE"
       - name: Compress

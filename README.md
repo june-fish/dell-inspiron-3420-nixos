@@ -41,6 +41,26 @@ the Windows partition at boot, so keep Windows installed. On an installed
 system the hardware module copies the Wi-Fi board file from Windows too
 (`dell-wifi-board`); that service has not been tested on the hardware yet.
 
+## Binary cache
+
+CI pushes the natively built kernel (the one used with the default
+`kernel.buildPlatform = null`) to a public Cachix cache, so a laptop can
+download it instead of compiling it for hours:
+
+```nix
+nix.settings = {
+  extra-substituters = [ "https://dell-inspiron-3420-nixos.cachix.org" ];
+  extra-trusted-public-keys = [
+    "dell-inspiron-3420-nixos.cachix.org-1:+KUXUAhld8Ek8CHvR2RptbMZHHdZjhTlEWRYXCfEQqk="
+  ];
+};
+```
+
+For the first install, pass the same two settings to `nixos-install` or
+`nixos-rebuild` with `--option extra-substituters ...` and
+`--option extra-trusted-public-keys ...`. Only kernels CI has built are in
+it, so a local change to the kernel or its config is still built locally.
+
 ## Using it in your own configuration
 
 The flake exports one NixOS module, `nixosModules.default`. Importing it is
