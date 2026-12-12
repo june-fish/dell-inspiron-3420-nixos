@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0-only
 /*
  * rpmh_poke: one-shot RPMh write from a running system (bring-up aid).
  *

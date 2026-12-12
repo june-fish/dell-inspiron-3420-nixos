@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-2.0-only
 /* bt-public-addr hciN AA:BB:CC:DD:EE:FF
  *
  * Give a Bluetooth controller that came up "unconfigured" (no valid address

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0-only
 /* One-shot regmap access on a SLIMbus device: read (and optionally write)
  * registers at load time, log them, then refuse to stay loaded. */
 #include <linux/module.h>

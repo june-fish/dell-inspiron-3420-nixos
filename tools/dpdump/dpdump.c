@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0-only
 /* One-shot register dump of a DP controller block: ioremap BASE, log the
  * words at the offsets in OFFS, then refuse to stay loaded. Load only while
  * the controller's clocks are on (a frame being scanned out), or the reads

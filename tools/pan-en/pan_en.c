@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0-only
 /* Test: (re)send the pmic_glink USBC "ALTMODE_PAN_EN" request (enable
  * per-port alt-mode notifications) from a separate client, without
  * reloading pmic_glink_altmode. Load once; it cannot be unloaded (pmic_glink

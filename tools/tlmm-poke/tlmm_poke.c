@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0-only
 /* Bring-up aid: read TLMM pins and change their pull from userspace
  * (pinctrl-msm's gpiochip has no set_config, so libgpiod's --bias does
  * nothing, and STRICT_DEVMEM hides the claimed TLMM region from /dev/mem).

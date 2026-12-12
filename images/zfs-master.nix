@@ -8,7 +8,8 @@ zfs.overrideAttrs (o: {
   };
   patches = [ ];
   # nixpkgs' postPatch uses --replace-fail patterns that no longer match on
-  # master; these are the ones the install step cannot do without.
+  # master; these are the ones the install step cannot do without (the
+  # replacements are nixpkgs', pkgs/os-specific/linux/zfs/generic.nix, MIT).
   postPatch = ''
     patchShebangs scripts
     sed -i "s|/usr/lib/modules-load.d|$out/etc/modules-load.d|" config/user-systemd.m4
