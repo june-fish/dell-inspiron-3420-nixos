@@ -12,10 +12,10 @@ c(){ amixer -q -c0 cset name="$1" "$2" || echo "FAILED: $1 = $2"; }
 state(){
   echo "--- $1"
   for d in /sys/bus/soundwire/devices/sdw:*; do
-    n=$(basename $d); r=/sys/kernel/debug/regmap/$n/registers
-    echo "$n status=$(cat $d/status 2>/dev/null) dev_num=$(cat $d/device_number 2>/dev/null) rpm=$(cat $d/power/runtime_status)"
-    [ -e $r ] && [ "$(cat $d/power/runtime_status)" = active ] &&
-      echo "   $(grep -E '^(3000|3001|3002|3003|3004|3022|3035|311a|311b|3128|3129|312a|3145):' $r | tr '\n' ' ')"
+    n=$(basename "$d"); r=/sys/kernel/debug/regmap/$n/registers
+    echo "$n status=$(cat "$d/status" 2>/dev/null) dev_num=$(cat "$d/device_number" 2>/dev/null) rpm=$(cat "$d/power/runtime_status")"
+    [ -e "$r" ] && [ "$(cat "$d/power/runtime_status")" = active ] &&
+      echo "   $(grep -E '^(3000|3001|3002|3003|3004|3022|3035|311a|311b|3128|3129|312a|3145):' "$r" | tr '\n' ' ')"
   done
 }
 c 'SLIMBUS_0_RX Audio Mixer MultiMedia1' 1
@@ -26,12 +26,12 @@ c 'COMP7 Switch' 1; c 'COMP8 Switch' 1
 for s in SpkrLeft SpkrRight; do
   c "$s COMP Switch" 1; c "$s BOOST Switch" 1; c "$s DAC Switch" 1; c "$s VISENSE Switch" 0
 done
-c 'RX7 Digital Volume' $rx; c 'RX8 Digital Volume' $rx
+c 'RX7 Digital Volume' "$rx"; c 'RX8 Digital Volume' "$rx"
 dmesg -C
 state before
-speaker-test -D plughw:0,0 -c 2 -r 48000 -t sine -f 440 -S $scale -l 1 > /tmp/spk-test.out 2>&1 &
+speaker-test -D plughw:0,0 -c 2 -r 48000 -t sine -f 440 -S "$scale" -l 1 > /tmp/spk-test.out 2>&1 &
 p=$!
-sleep 1; c "SpkrLeft PA Volume" $pa; c "SpkrRight PA Volume" $pa
+sleep 1; c "SpkrLeft PA Volume" "$pa"; c "SpkrRight PA Volume" "$pa"
 sleep 1.5; state "playing (first channel)"
 grep -A12 "^state" /proc/asound/card0/pcm0p/sub0/status 2>/dev/null | grep -E "state|hw_ptr|avail " | tr '\n' ' '; echo
 wait $p; echo "speaker-test exit: $?"; grep -i -E "error|xrun|unable|fail" /tmp/spk-test.out | head -5

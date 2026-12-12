@@ -37,7 +37,7 @@ r "zstd=\$(ls -d /nix/store/*-zstd-*-bin/bin/zstd 2>/dev/null | head -1)
      \"\$zstd -dc /var/tmp/$name | /run/current-system/sw/bin/nix-store --import >/dev/null && rm -f /var/tmp/$name\""
 
 last=${missing[${#missing[@]}-1]}
-for i in $(seq 1 120); do
+for _ in $(seq 1 120); do
 	r "nix-store --check-validity ${missing[*]}" >/dev/null 2>&1 && { echo "push-paths: imported"; exit 0; }
 	sleep 5
 done

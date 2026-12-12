@@ -5,7 +5,7 @@
 # deadman (marker on DELLBOOT) and GRUB falls back to `previous`.
 # Hold /tmp/dellimg-laptop.lock around this and the tests that follow.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
 dtb=$1
 O=(-o ControlPath=none -o ControlMaster=no -o ConnectTimeout=15 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o BatchMode=yes)
 ip=$(tools/dell-ip.sh)

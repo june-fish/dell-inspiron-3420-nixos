@@ -2,7 +2,7 @@
 # test.sh VARIANT.dtb : boot it once on the SSD system as current.dtb, report
 # Bluetooth state, then put the known-good tree back.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
 dtb=$1
 O=(-o ControlPath=none -o ConnectTimeout=10 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o BatchMode=yes)
 ip=$(tools/dell-ip.sh)
