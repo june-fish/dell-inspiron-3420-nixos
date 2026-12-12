@@ -8,14 +8,15 @@
  * list (smmu-passthrough@15000000), so it takes no `iommus`.
  *
  * On the bus: the ENE controller's command interface at 0x70 (DSDT
- * \_SB.IC10.ENE9, 400 kHz). No client node: it is used from user space
- * through i2c-dev until a driver exists.
+ * \_SB.IC10.ENE9, 400 kHz), driven by the kernel's dell-inspiron-3420-ec.
  *   read RAM:  write 02 B0 <reg> 00 00 00, then write 01 / read 6 bytes
  *   write RAM: write 02 B1 <reg> <val> 00 00
+ * Its event line is TLMM 8, level triggered, active low (DSDT \_SB.GIO0
+ * _AEI with PLST = 1, handler _L08). The pin keeps the firmware's setup.
  *
  * Appended to the decompiled ssd tree: path references and numeric
  * constants only (GCC_QUPV3_WRAP_1_M_AHB_CLK 138, _S_AHB_CLK 139,
- * GCC_QUPV3_WRAP1_S1_CLK 114, IRQ_TYPE_LEVEL_HIGH 4).
+ * GCC_QUPV3_WRAP1_S1_CLK 114, IRQ_TYPE_LEVEL_HIGH 4, IRQ_TYPE_LEVEL_LOW 8).
  */
 &{/soc/pinctrl@3100000} {
 	ec_i2c9_active: ec-i2c9-active-state {
@@ -48,6 +49,12 @@
 			clock-frequency = <400000>;
 			pinctrl-0 = <&ec_i2c9_active>;
 			pinctrl-names = "default";
+
+			embedded-controller@70 {
+				compatible = "dell,inspiron-14-3420-ec";
+				reg = <0x70>;
+				interrupts-extended = <&{/soc/pinctrl@3100000} 8 8>;
+			};
 		};
 	};
 };
