@@ -63,8 +63,8 @@ saving not yet measured. Unused clocks: dropping clk_ignore_unused hangs early.
 
 - Live image (runs from RAM). Entries: `known-good`, and `test` (ADSP tree:
   battery/charging, but the stick drops off USB once the ADSP starts).
-- A full NixOS + GNOME system (root on the stick, user `june`, password
-  `dell3420`, SSH keys installed), Adreno-rendered.
+- A full NixOS + GNOME system (root on the stick, SSH keys installed),
+  Adreno-rendered.
 - Boots alternate between `display` and `known-good`. Entry `ssd` hands
   over to the SSD system's GRUB; `tools/boot-ssd-once.sh` selects it for one
   boot (grubenv `oneshot`), since the firmware ignores `BootNext`.
@@ -74,7 +74,7 @@ saving not yet measured. Unused clocks: dropping clk_ignore_unused hangs early.
 The author's own configuration (kept in a private repository, on top of the hardware module in `modules/dell-inspiron-14-3420`), installed with `tools/install-ssd.sh` (stages `format`,
 `mount`, `build`, `install`, `efi`; `deploy` updates the running system).
 Device tree `sc8180xp-dell-ssd.dtb` (native display, ADSP, Type-C, audio, NVMe x4 via ECAM). GNOME
-(GDM, no autologin; user `june`, initial password `changeme`) on msm/freedreno.
+(GDM, no autologin) on msm/freedreno.
 Tailscale joins with SSH (state on the SSD, auth key in
 `/var/lib/dell-tailscale/authkey`). Firmware boot order: USB, NixOS (SSD),
 Windows; with the stick plugged in, reach the SSD with
