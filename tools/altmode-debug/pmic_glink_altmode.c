@@ -3,6 +3,13 @@
  * Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
  * Copyright (c) 2022, Linaro Ltd
  */
+/*
+ * Modified copy of drivers/soc/qcom/pmic_glink_altmode.c from Linux mainline
+ * 3857c2fe5449 (v7.3-rc6-337), built out of tree to debug DisplayPort alt
+ * mode on sc8180x. Changed: the sc8180x notification fix of dellimg-linux
+ * ("soc: qcom: pmic_glink_altmode: fix the sc8180x notification decoding"),
+ * an ALTMODE_PAN_ACK after each sc8180x notification, and debug log lines.
+ */
 #include <linux/auxiliary_bus.h>
 #include <linux/bitfield.h>
 #include <linux/cleanup.h>

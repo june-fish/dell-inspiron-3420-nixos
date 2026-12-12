@@ -1,4 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2020-2023, Linaro Limited
+ *
+ * The SBU muxes and their pin states are based on
+ * arch/arm64/boot/dts/qcom/sc8180x-lenovo-flex-5g.dts, the dispcc parent
+ * list on sc8180x.dtsi, both in Linux mainline 3857c2fe5449 (v7.3-rc6-337).
+ */
 /* Type-C done properly: SuperSpeed with orientation switching and
  * DisplayPort alt mode on both USB-C ports, on top of the ADSP + native
  * display tree (sc8180xp-dell-adsp-display.dts).

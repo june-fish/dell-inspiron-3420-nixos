@@ -1,4 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2020-2023, Linaro Limited
+ *
+ * The CPU OPP tables (with their bandwidth votes) and the OSM L3 and LLCC
+ * nodes are copied from arch/arm64/boot/dts/qcom/sc8180x.dtsi in
+ * Linux mainline 3857c2fe5449 (v7.3-rc6-337).
+ */
 /* CPU memory-bandwidth voting for the installed (ssd) tree, appended to its
  * source. The CPUs vote DDR (gem_noc -> mc_virt) and L3 (OSM) bandwidth per
  * frequency, from upstream sc8180x.dtsi's OPP tables; the Dell's big cluster

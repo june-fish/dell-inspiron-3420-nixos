@@ -1,4 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2020-2023, Linaro Limited
+ *
+ * The keyboard and touchpad nodes are based on
+ * arch/arm64/boot/dts/qcom/sc8180x-lenovo-flex-5g.dts
+ * in Linux mainline 3857c2fe5449 (v7.3-rc6-337).
+ */
 /* pcie plus the internal keyboard (and, disabled, the touchpad).
  *
  * The keyboard is not a matrix or PS/2 device: the ENE embedded controller

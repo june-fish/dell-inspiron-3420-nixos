@@ -1,3 +1,12 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2021-2023, Linaro Limited
+ *
+ * The ADC5, temperature alarm and thermal zone nodes are copied from
+ * arch/arm64/boot/dts/qcom/sc8180x-pmics.dtsi
+ * in Linux mainline 3857c2fe5449 (v7.3-rc6-337).
+ */
 /*
  * PMC8180 (SID 0) and PMC8180C (SID 4): ADC5 and the die temperature
  * alarms, with upstream's two thermal zones (sc8180x-pmics.dtsi). Die

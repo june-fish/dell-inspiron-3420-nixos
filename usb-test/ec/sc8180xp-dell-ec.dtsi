@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: BSD-3-Clause
 /*
  * Embedded controller bus: DSDT \_SB.IC10 (QCOM0411, _UID 10) at
  * 0x00A84000, GIC SPI 354, clock gcc_qupv3_wrap1_s1_clk at 19.2 MHz, i.e.

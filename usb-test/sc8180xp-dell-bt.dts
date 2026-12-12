@@ -1,4 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2020-2023, Linaro Limited
+ *
+ * The uart13 pin states are copied from
+ * arch/arm64/boot/dts/qcom/sc8180x-lenovo-flex-5g.dts
+ * in Linux mainline 3857c2fe5449 (v7.3-rc6-337).
+ */
 /* hw tree plus pass-through SMMU streams for the QUP wrappers, and Bluetooth.
  *
  * Read from the apps SMMU on this machine with Linux's driver not bound

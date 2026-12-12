@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0
 // Copyright (c) 2019, Linaro Limited
+/*
+ * Modified copy of drivers/soundwire/qcom.c from Linux mainline 3857c2fe5449
+ * (v7.3-rc6-337), built out of tree for SoundWire speaker experiments.
+ * Changed: module parameters frame_rows, frame_cols and ssp_period that
+ * override the frame shape and the SSP period, a log line with the values
+ * used, and qcom_swrm_remove() disables runtime PM (as dellimg-linux's
+ * "soundwire: qcom: disable runtime PM on remove").
+ */
 
 #include <linux/clk.h>
 #include <linux/completion.h>
