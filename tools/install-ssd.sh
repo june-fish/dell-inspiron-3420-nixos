@@ -113,10 +113,11 @@ for k, v in d.items():
 print("\n".join(sorted(need)))')
 	echo "x86-built inputs:"; echo "$x86"
 	# cache.example.org times out now and then; do not let that stop a build.
-	# At most 16 build threads on the desktop (2026-10-26): one
-	# derivation at a time, 16 cores for it.
+	# At most 15 build threads per build on the desktop, two builds at once
+	# (was 16 and one at a time): one
+	# derivation at a time, 15 cores for it.
 	outs=$(nix build --no-link --print-out-paths --option substituters https://cache.nixos.org/ --fallback \
-		--option max-jobs 1 --option cores 16 $x86)
+		--option max-jobs 1 --option cores 15 $x86)
 	if [ "$STAGE" = deploy ]; then
 		# Large sources the remote build would also copy (the kernel source
 		# alone is 686 MB): send them and the x86 outputs resumably first.
