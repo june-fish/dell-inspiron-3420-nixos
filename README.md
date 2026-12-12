@@ -120,25 +120,19 @@ Options (all under `hardware.dell-inspiron-14-3420`, defaults in brackets):
 What the module expects from the machine: the EFI system partition mounted
 at `/boot`, and the Windows partition labelled `OS` (the factory layout).
 
-## Using it in your own flake
+## Your own live image, installing over SSH
 
-Keep your system in a flake of your own that takes this one as an input. The
-live image can be extended the same way, with your SSH public keys for
-`root` and `nixos` (its options: `dellLive` in `images/live.nix`):
+The live image can be extended from the same flake of your own, for example
+with your SSH public keys for `root` and `nixos` (its options: `dellLive`
+in `images/live.nix`). Add to the `outputs` above:
 
 ```nix
-{
-  inputs.dellimg.url = "git+https://github.com/june-fish/dell-inspiron-3420-nixos?submodules=1";
-  outputs = { dellimg, ... }: let inherit (dellimg.inputs.nixpkgs) lib; in {
-    nixosConfigurations.laptop = lib.nixosSystem {
-      modules = [ dellimg.nixosModules.default ./configuration.nix ];
-    };
-    nixosConfigurations.live = dellimg.nixosConfigurations.live.extendModules {
-      modules = [ { dellLive.authorizedKeyFiles = [ ./ssh-authorized-keys ]; } ];
-    };
-  };
-}
+nixosConfigurations.live = dellimg.nixosConfigurations.live.extendModules {
+  modules = [ { dellLive.authorizedKeyFiles = [ ./ssh-authorized-keys ]; } ];
+};
 ```
+
+and build `nixosConfigurations.live.config.system.build.dellLiveImage`.
 
 `tools/install-ssd.sh` installs and deploys over SSH. `DELLIMG_FLAKE` names
 your flake (this checkout is then used as its `dellimg` input),
@@ -154,16 +148,50 @@ The firmware the hardware needs comes from the machine's own Windows
 partition (see the `firmware.*` options above); the ACPI tables can be
 dumped with `tools/acpidump`.
 
+## Building from source
+
+Clone with `--recurse-submodules`: the kernel tree is the `linux`
+submodule. From the checkout (`path:` so that Nix takes the submodule as it
+is on disk):
+
+```sh
+nix build "path:$PWD#packages.x86_64-linux.live"    # live image, cross-compiled on x86_64
+nix build "path:$PWD#packages.aarch64-linux.live"   # the image CI builds, on an aarch64 host
+nix build "path:$PWD#packages.x86_64-linux.usb-test-dtb"   # only the device trees
+# the example system: kernel and device trees built on x86_64, the rest on aarch64
+nix build "path:$PWD#nixosConfigurations.example.config.system.build.toplevel"
+```
+
+The cross-compiled image has the same options as the CI one and builds
+its whole userland locally; `packages.x86_64-linux.gc-roots` keeps that
+userland from being garbage-collected. `nix fmt` formats the Nix files;
+`nix flake check "path:$PWD"` checks the formatting, runs shellcheck over
+the scripts, builds the device trees with their tests and evaluates the
+NixOS configurations.
+
 ## Layout
 
+- `flake.nix`: the outputs: `nixosModules.default`, the `example`, `live`
+  and `live-native` configurations, the packages above.
 - `modules/dell-inspiron-14-3420/`: the hardware module.
-- `nix/kernel.nix`: the kernel config; the source is the `linux` submodule
-  (dellimg-linux).
-- `usb-test/`: the device trees (built against the kernel's sc8180x.dtsi).
+- `nix/`: the kernel config (`kernel.nix`; the source is the `linux`
+  submodule, dellimg-linux), the ccache settings and the fixes the
+  cross-compiled image needs.
+- `usb-test/`: the device trees (built against the kernel's sc8180x.dtsi)
+  and the scripts that generate and check them;
+  [docs/usb-device-tree.md](docs/usb-device-tree.md) has the notes on the
+  first one.
+- `ucm/`: the ALSA UCM profile.
 - `hosts/example/`: a minimal system using the module
   (`nixosConfigurations.example`).
-- `images/`: the live USB image (and a ZFS test build).
-- `tools/`: install, deploy and test scripts run from a desktop over SSH.
+- `images/`: the live USB image, and an OpenZFS build that no
+  configuration uses (see STATUS.md).
+- `tools/`: install and deploy scripts run from a desktop over SSH
+  (`install-ssd.sh`, `boot-ssd-once.sh`, `dell-reboot.sh`), and the test
+  scripts and kernel modules from the bring-up.
+- `docs/`: notes on single topics.
+- [WINDOWS-BACKUP.md](WINDOWS-BACKUP.md): what was saved from the factory
+  SSD, and which partitions the firmware needs.
 
 ## License
 
