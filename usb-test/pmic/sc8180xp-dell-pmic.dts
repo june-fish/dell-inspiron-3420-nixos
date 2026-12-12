@@ -54,8 +54,8 @@
  * (pin 0x85 volume up, pin 1 = RESIN volume down) are reference-design
  * leftovers on a laptop and are not described.
  *
- * Bluetooth. Nothing found that Linux is missing on the PMIC side; see the
- * comment at &uart13 below.
+ * Bluetooth. Nothing is missing on the PMIC side (the missing piece was
+ * TLMM eGPIO ownership of BT_EN); see the comment at &uart13 below.
  */
 #include "sc8180xp-dell-bt.dts"
 #include "sc8180x-pmics.dtsi"
@@ -196,9 +196,9 @@
 	uart13_state: uart13-state {
 		rx-pins {
 			/* DSDT UR18 PEP line 71572: (0x2e, 0, func 1, in,
-			 * pull 1 = down, 2 mA). The chip holds this line low
-			 * while its Bluetooth side is off, so a pull-up only
-			 * burns current against it.
+			 * pull 1 = down, 2 mA). The line is held low while the
+			 * chip's Bluetooth side is off (it beats the TLMM
+			 * pull-up), so a pull-up only burns current.
 			 */
 			/delete-property/ bias-pull-up;
 			bias-pull-down;
@@ -206,8 +206,8 @@
 	};
 };
 
-/* Bluetooth: still disabled, as in the bt tree. What the firmware tables
- * say Windows needs, in full:
+/* Bluetooth (enabled in the bt tree). What the firmware tables say Windows
+ * needs, in full:
  *   BTH0._CRS (line 100753): UART on UR18, 115200 8N1, hardware flow
  *     control, and one GPIO, TLMM 0xAA (170).
  *   BTH0 PEP D0 (lines 51352-51384): S5A 1.95 V, S6C 1.35 V, S7C 0.95 V,

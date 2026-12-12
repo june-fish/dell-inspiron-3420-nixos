@@ -10,7 +10,7 @@ Updated 2026-12-11.
 | Display | Works natively, plus external monitors (default `display` entry) | msm DPU + eDP on `sc8180xp-dell-display.dtb`, `msm.kms_no_iommu=1 cma=256M`, VBIF memtype fix in the kernel; fbcon and GPU (kmscube) on the panel. External DisplayPort over USB-C (dock) works with two kernel fixes to pmic_glink_altmode for sc8180x. GNOME on the SSD system drives the panel and a 1680x1050 dock monitor through msm (needed a dumb-buffer size fix for freedreno imports). Other live entries still use simpledrm |
 | Backlight | Works | `/sys/class/backlight/backlight` |
 | GPU (Adreno 680) | Works | GNOME renders on it; zap shader fetched from Windows at boot. CCU translation faults fixed 2026-12-11 with 64 KiB-aligned GPU addresses (`msm.gem_iova_align=65536`, dellimg kernel) |
-| Touchscreen | Probes, touch untested by hand | Melfas HID-over-I2C on i2c1 0x34 (`hid-multitouch 1FD2:B005`); LDO4_C must be voted at exactly 3.300 V (dellimg kernel regulator change) |
+| Touchscreen | Works (tested by hand 2026-12-11) | Melfas HID-over-I2C on i2c1 0x34 (`hid-multitouch 1FD2:B005`); LDO4_C must be voted at exactly 3.300 V (dellimg kernel regulator change) |
 | Internal keyboard, touchpad | Works | I2C HID |
 | NVMe SSD | Works at x4 on the installed system | firmware-trained Gen3 x4 link used through a generic ECAM host (`sc8180xp-dell-ssd.dtb`, kernel `snps,dw-pcie-ecam-rp`): 2.1 GB/s sequential vs 1.5 GB/s at x2 with qcom-pcie; INTx only (one queue, 67k vs 77k 4K IOPS). Live/USB boots still use qcom-pcie at x2 |
 | microSD slot | Controller up, card untested | ACPI SDC2 (QCOM2466): sdhci-msm (sm8150 node), L17E 2.96 V card / L6C 1.8-2.95 V I/O rails, card detect TLMM 96 active low; GCC SDCC RCGs needed CLK_OPS_PARENT_ENABLE (kernel fix) |
@@ -27,7 +27,7 @@ Updated 2026-12-11.
 | TPM 2.0 (firmware TPM) | No driver | ACPI TPM2 start method 9 in TrustZone; nothing in mainline speaks it and the machine boots with `acpi=off` |
 | Lid switch | Works | TLMM 121 (PDC pin 89); needed the PDC dual-edge errata in pinctrl-sc8180x; wakes from s2idle |
 | Power key | Works | KEY_POWER on press/release; reboots still come back with its driver loaded |
-| Bluetooth | Not working | QCA6390's BT half (Windows: Hastings UART driver) on uart13, BT_EN TLMM 170 (WLAN_EN is 169: never request it). Raising 170 at runtime leaves the chip's TX low; SMPS votes hang the boot |
+| Bluetooth | Works (2026-12-11): tested by hand: phone pairing both ways, headphone playback (also with Wi-Fi busy), headset mic, pairings kept across reboot, airplane mode; LE mouse/keyboard untested | QCA6390's Bluetooth half on uart13 (hci_qca, 3.2 Mbaud, linux-firmware `qca/htbtfw20.tlv` + `htnv20.bin`). BT_EN is TLMM 170, an eGPIO that firmware does not hand to Linux: the kernel now claims it (pinctrl-sc8180x eGPIO support, dellimg kernel); before that the pad never moved. The chip has no address of its own, so a service sets one derived from the machine id (`bluetoothAddress` option). WLAN_EN is 169: never request it. |
 | Audio | Headphones + jack detection work; internal mics work; speakers play (2026-12-11, not yet checked by ear) | WCD9340 codec over SLIMbus. Headphones verified by ear (2026-10-17/18): clean at normal volume (a half-seated plug trips the HPH over-current comparator and crackles). Jack insertion/removal detected, impedance measured (32 ohm) after the kernel fix for the MBHC ADC registers; a 3-pole plug is still reported as a headset. TLMM 125 = ground/mic swap switch, driven by the codec driver (`us-euro-gpios`). DMIC0/1 record real sound. Speakers: two WSA8815 on the codec's SoundWire master (unique ID 3 on codec GPIO 2, ID 4 on codec GPIO 1), supplied by L14E, which is an on/off-only RPMh resource here and was never switched on from Linux until the kernel learned to send it enable votes only. Both amplifiers attach and a quiet test tone plays (amplifier status registers); left/right assignment and loudness need a listener. UCM device `Speaker`, chosen when the jack is empty; the level is held down (digital -12 dB against the amplifier driver's fixed +12 dB) because Linux has no speaker protection. The codec's SoundWire controller does not restart from a clock stop; the kernel resets it instead. |
 | Camera | Works | USB UVC `0c45:6739` "Integrated_Webcam_FHD": 1080p30 MJPEG, YUYV up to 1080p5; PipeWire lists it (V4L2 and libcamera) |
 | Watchdog | Works | hung test boots reset themselves; test boots without network reboot after ~4 min |
@@ -83,7 +83,7 @@ Windows; with the stick plugged in, reach the SSD with
 ## Device trees (`usb-test/`), each layered on the previous
 
 `usb` -> `usbc` -> `pcie` -> `wifi` -> `kbd` -> `gpu` -> `hw` (cpufreq, lid)
--> `bt` (SMMU pass-through helper; Bluetooth disabled) -> `pmic` (RTC,
+-> `bt` (SMMU pass-through helper; Bluetooth) -> `pmic` (RTC,
 backlight) -> `thermal` (default; includes the watchdog) -> `adsp-probe`
 -> `adsp` -> `audio-apr` -> `audio-dsp` -> `audio-codec` -> `audio`.
 
@@ -91,7 +91,7 @@ backlight) -> `thermal` (default; includes the watchdog) -> `adsp-probe`
 
 QSEECOM allow-list entry, msm dumb buffers sized for freedreno's row alignment, I2C GENI `no_dma`, rpmhpd keeps boot votes with
 `pd_ignore_unused`, firmware-SMMU pass-through helper, UCSI registration
-retry, `qcom_wdt.early_enable`. Speakers (2026-12-11): qcom-rpmh-regulator sends enable votes only to
+retry, `qcom_wdt.early_enable`, eGPIO ownership for TLMM 155-174 (Bluetooth enable; upstream candidate). Speakers (2026-12-11): qcom-rpmh-regulator sends enable votes only to
 VRM resources that cmd-db marks as on/off-only (aux class 2: here smpc8, ldoc1,
 ldoc8, ldoe7, ldoe14, ldoe15); describing one of them as an ordinary regulator
 stops the boot. soundwire-qcom resets the controller when the link does not

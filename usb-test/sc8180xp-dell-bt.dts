@@ -17,8 +17,10 @@
  * Bluetooth: DSDT BTH0 (QCOM0471) is on \_SB.UR18 = 0x00C8C000 (upstream
  * uart13, wrapper 2, pins 43-46 function qup13) with enable GPIO 0xAA (170).
  * The chip is the QCA6390 found on PCIe port 0. Its supply rails are not
- * modelled (they are on, Wi-Fi works); WLAN_EN (TLMM 169) is deliberately
- * not given to the power sequencer so it cannot disturb Wi-Fi.
+ * modelled (they are on, Wi-Fi works: S5A 1.952 V, S6C 1.372 V, S7C 0.96 V
+ * read from the PMICs; voting them from Linux at Windows' lower values hung
+ * the boot); WLAN_EN (TLMM 169) is deliberately not given to the power
+ * sequencer so it cannot disturb Wi-Fi.
  */
 #include "sc8180xp-dell-hw.dts"
 
@@ -102,13 +104,12 @@
 	/delete-property/ interconnect-names;
 	pinctrl-0 = <&uart13_state>;
 	pinctrl-names = "default";
-	/* Not working yet, so left disabled: hci0 registers, BT_EN (170) goes
-	 * high for each attempt, but the chip never lowers CTS (TLMM 43) or
-	 * answers the version command ("command 0xfc00 tx timeout"). Wiring
-	 * and rails match ACPI; BTH0 also depends on \_SB.PMIC, so a PMIC
-	 * resource (sleep clock?) may be missing. Set to "okay" to retry.
+	/* Works since the kernel claims TLMM 170 for the application
+	 * processor (pinctrl-sc8180x eGPIO support, 2026-12-11): 155-174 are
+	 * eGPIOs, firmware hands over only WLAN_EN (169), and until then
+	 * BT_EN could be "set" in the registers without the pad moving.
 	 */
-	status = "disabled";
+	status = "okay";
 
 	bluetooth {
 		compatible = "qcom,qca6390-bt";
