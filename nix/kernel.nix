@@ -5,7 +5,11 @@
 #
 # ccache = true builds through pkgs.ccacheStdenv. Only for a host that sets
 # up the cache (programs.ccache plus nix.settings.extra-sandbox-paths).
-{ pkgs, src, ccache ? false }:
+{
+  pkgs,
+  src,
+  ccache ? false,
+}:
 let
   inherit (pkgs) lib;
 in

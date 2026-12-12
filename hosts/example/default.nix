@@ -26,7 +26,11 @@
 
   users.users.me = {
     isNormalUser = true;
-    extraGroups = [ "wheel" "networkmanager" "video" ];
+    extraGroups = [
+      "wheel"
+      "networkmanager"
+      "video"
+    ];
   };
 
   system.stateVersion = "26.05";

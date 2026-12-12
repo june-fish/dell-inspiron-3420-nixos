@@ -4,7 +4,13 @@
 # EFI system partition), because the device tree must be loaded by the boot
 # loader and nothing else has been shown to keep the firmware display alive
 # on this machine. Each system has its device tree at $toplevel/dell-dtb.
-{ config, lib, pkgs, dellKernelSource, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  dellKernelSource,
+  ...
+}:
 let
   cfg = config.hardware.dell-inspiron-14-3420;
   grubEfi = pkgs.runCommand "dell-grub-efi" { nativeBuildInputs = [ pkgs.grub2_efi ]; } ''
@@ -29,7 +35,18 @@ let
   # generation.
   installHook = pkgs.writeShellScript "dell-install-bootloader" ''
     set -euo pipefail
-    export PATH=${lib.makeBinPath (with pkgs; [ coreutils gnused gnugrep grub2_efi findutils ])}
+    export PATH=${
+      lib.makeBinPath (
+        with pkgs;
+        [
+          coreutils
+          gnused
+          gnugrep
+          grub2_efi
+          findutils
+        ]
+      )
+    }
     new=$1
     esp=/boot
     d=$esp/EFI/dell-linux
@@ -120,7 +137,11 @@ lib.mkMerge [
       description = "Mark this boot as good for the GRUB fallback";
       wantedBy = [ "multi-user.target" ];
       after = [ "multi-user.target" ];
-      path = [ pkgs.grub2_efi pkgs.iproute2 pkgs.coreutils ];
+      path = [
+        pkgs.grub2_efi
+        pkgs.iproute2
+        pkgs.coreutils
+      ];
       serviceConfig.Type = "oneshot";
       script = ''
         sleep 60

@@ -1,5 +1,10 @@
 # ALSA UCM profile for the headphones and the internal DMICs (ucm/).
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   # Stock UCM tree plus the Dell profile from ucm/ucm2.
   dellUcm = pkgs.runCommand "dell-alsa-ucm2" { } ''
