@@ -54,10 +54,11 @@ Wi-Fi is about 1.3 s of it; the panel power-up is the rest.
 
 ## Sleep drain and the SoC sleep state (open)
 
-Measured over one night on battery (2026-12-12, 7.8 h, 65% to 28% of
-35.4 Wh): **1.67 W asleep**, against 1.53 W awake and idle with the display
-off. s2idle as it stands saves nothing: the application cores power down,
-but the SoC never reaches its own sleep states. `qcom_stats` (the AOP's
+Measured over one night on battery before any of the changes below
+(2026-12-12, 7.8 h, 65% to 28% of 35.4 Wh): **1.67 W asleep**, against
+1.53 W awake and idle with the display off. s2idle as it stood saved
+nothing: the application cores power down, but the SoC never reaches its
+own sleep states. `qcom_stats` (the AOP's
 counters, `/sys/kernel/debug/qcom_stats/{aosd,cxsd,ddr}`) stays at 0 for
 AOSS sleep, CX power-down and DDR.
 
@@ -95,25 +96,58 @@ What was found on the way there, in the order it matters:
 
 With all five in place a 36-minute lid-close sleep on battery entered the
 cluster state 142 times (about four wakes a minute, from ADSP messages) and
-resumed normally, but the three AOP counters were still 0, and the drain was
-not better (4 gauge percent in 0.59 h, i.e. 1.7 to 2.9 W; too coarse to say
-more). So something outside the application processor's own votes still
-holds the SoC up. Not yet tested, most likely first:
+resumed normally, but the three AOP counters were still 0.
 
-- The other remote processors. Windows boots the compute DSP, the modem DSP
-  (`qcmpss8180_nm.mbn`, the no-modem image, on this Wi-Fi-only machine) and
-  the sensor hub; Linux boots only the ADSP. A subsystem that never ran may
-  never drop the votes the boot firmware made for it. The CDSP layer
-  (`usb-test/cdsp`) boots; a modem node after upstream's Flex 5G tree is
-  the same recipe.
-- The display's own RSC (`0xaf20000`), which the firmware's display driver
-  used and nothing in Linux touches.
-- `clk_ignore_unused`: clocks left running hold nothing in RPMh by
-  themselves, but XO is released by Linux only as an active vote at suspend.
+Ruled out since (each tried with one or more 30 s cycles, counters still 0):
 
-Do not read a clock controller's whole `registers` file in regmap debugfs to
-look at one register: reading all of `af00000.clock-controller` reset the
-machine.
+- **Boot-time rail votes that Linux never touches.** MMCX, EBI, LCX and LMX
+  voted 0 in the sleep set as well (by hand, with `rpmh_sleepset`; wake
+  vote = top corner): the cluster state is entered, nothing changes.
+  The sleep TCS holds 16 commands and ten are bus (BCM) votes: a 17th makes
+  the flush fail, and then the cluster state is never entered (it shows as
+  `Rejected` in the cluster's `idle_states`).
+- **The display's RSC** (`0xaf20000`): its TCS registers are empty; the
+  firmware left no votes there.
+- **The ADSP**: stopped (`echo stop > .../remoteproc0/state`), the SoC sits
+  undisturbed for 10 s at a time, still no CX power-down.
+- **The compute DSP**: booted (`usb-test/cdsp`), it sleeps by itself
+  (`qcom_stats/cdsp`), no change.
+
+That the RSC really runs its sleep and wake sequence in OS-initiated mode is
+shown indirectly: a wake-set vote that the AOP does not acknowledge (an LDO
+voltage it refuses) stalls the wake-up until the watchdog resets the machine;
+in platform-coordinated mode the same vote is simply never applied.
+
+Left, most likely first:
+
+- **The modem DSP and the sensor hub.** Windows boots four remote
+  processors (ACPI `ADSP`, `CDSP`, `AMSS`, `SCSS`); Linux boots one or two.
+  The no-modem image `qcmpss8180_nm.mbn` starts with a node after upstream's
+  Flex 5G tree (memory at 0x8d800000) but dies with "fatal error without
+  message" every 20 to 40 s: it wants its remote file system (ACPI `RFS0`;
+  rmtfs, and probably tqftpserv and pd-mapper). It never reached its sleep
+  state, so nothing is known yet about its votes. The sensor hub
+  (`qcslpi8180.mbn`) has no node in upstream's sc8180x.dtsi; sm8150's is
+  the model.
+- **The other two DRVs of the apps RSC** (TrustZone and the hypervisor)
+  cannot be inspected: reading `0x18210000` resets the machine.
+- **AOP messages.** `qcom_aoss` debugfs (`prevent_cx_collapse` and
+  friends) gets no answer ("ucore did not ack channel"), so whether this
+  AOP defaults to keeping CX up could not be asked that way.
+
+The drain did come down, though. `drain.sh 2400` on battery with all of the
+above and the four extra rails released (watchdog in pet mode, so a wake
+every 10 s on top of the ADSP's): 0.352 Wh over 1413 s asleep = **0.90 W**,
+against 1.67 W before, with the AOP counters still at 0 and the cluster
+state entered 236 times. It is one run over one gauge percent, and it does
+not say which change did it: the same run without `rpmh_sleepset` (what a
+plain boot of this tree gives) is the next measurement to make.
+
+Things that reset the machine and are not worth repeating: reading a clock
+controller's whole `registers` file in regmap debugfs (`af00000`); an
+active-state RPMh write the AOP does not acknowledge (a voltage on an LDO it
+does not manage that way: `ldoa14`, `ldoa15`); reading the apps RSC's
+DRV 1 registers.
 
 ### Finding out what the sleep set holds
 
@@ -124,11 +158,9 @@ command written to the sleep and wake TCS. `tools/rpmh-poke` has three more
 bring-up modules: `rpmh_poke2` (one RPMh write in a chosen state set),
 `rpmh_sleepset` (overrides sleep and wake votes just before the flush, so a
 candidate vote can be tried without a kernel build) and `rsc_dump` (the apps
-RSC's TCS contents). Try hand-made votes with the watchdog guard on: the
-same LDO probe on the OS-initiated tree (sleep 1800 mV, wake 1808 mV on
-LDO12A) ended in a watchdog reset 20 s into the sleep, cause not established.
-So whether the RSC really runs its sleep and wake sequence in OS-initiated
-mode is still unproven; a probe on a resource that cannot hurt is needed.
+RSC's TCS contents). Try hand-made votes with the watchdog guard on, and
+query a resource (`rpmh_poke2 val=4294967295`) before writing to it: only
+addresses of the form 0x4xxxx are regulators the AOP manages.
 
 ## The watchdog and sleep
 
