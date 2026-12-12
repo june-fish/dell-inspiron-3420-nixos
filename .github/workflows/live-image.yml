@@ -124,7 +124,8 @@ jobs:
           name=dell-inspiron-14-3420-live-$v.img
           mkdir -p out
           ls -lL result-live
-          zstd -T0 -12 --long=27 result-live -o "out/$name.zst"
+          # zstd skips symlinks given by name, so read the image from stdin.
+          zstd -T0 -12 --long=27 < result-live > "out/$name.zst"
           (cd out && sha256sum "$name.zst" > "$name.zst.sha256")
           ls -l out
           echo "version=$v" >> "$GITHUB_OUTPUT"
