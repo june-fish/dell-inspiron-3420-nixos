@@ -82,7 +82,19 @@ optional hand-written part:
 
 Only commit **subjects** are used: no commit bodies, no author names or
 addresses, no merge commits. Subjects are escaped so that an `@name` or
-`#123` in one does not become a mention or a link. GitHub's own "generate
+`#123` in one does not become a mention or a link.
+
+Before the notes are shown anywhere (the run summary of a public
+repository is public too) or published, `tools/release/privacy-check.sh`
+looks through them for e-mail addresses, home directories, Tailscale and
+private LAN addresses, `.ts.net` host names, Tailscale keys, access
+tokens, private keys and password assignments, and fails the run if it
+finds any. It names only the line and the kind of finding, never the
+text. Names and host names it cannot guess go in the repository secret
+`RELEASE_PRIVATE_PATTERNS` (extended regular expressions, one per line),
+or in that environment variable for a local run; never in a file in the
+repository. The release check report goes through the same check before
+it reaches a summary or an issue. GitHub's own "generate
 release notes" is not used: it is built from pull requests, which this
 repository does not have, and adds `@user` mentions.
 
@@ -123,8 +135,13 @@ The same steps for the first release and every later one. Replace
    tools/release/notes.sh v2026.12.0
    ```
 
+   ```sh
+   tools/release/notes.sh v2026.12.0 | tools/release/privacy-check.sh
+   ```
+
    Read the notes as the public page they will become. If a commit subject
-   should not be there, this is the moment to notice.
+   should not be there, this is the moment to notice: published subjects
+   cannot be rewritten without rewriting `main`.
 
 3. Check that the `Live image` run for this commit on `main` is green
    (Actions tab). Then the image is known to build, and the kernel is in
@@ -135,7 +152,10 @@ The same steps for the first release and every later one. Replace
 4. Update `STATUS.md` if it is behind (commit, push, and start again at 1).
 
 5. Tag. The first `-m` is a title; further `-m` paragraphs are optional and
-   are published in the notes as written:
+   are published in the notes as written (so they go through the privacy
+   check too). `-s` signs the tag and needs a GPG or SSH signing key set
+   up for git (`git config user.signingkey`); without one, `-a` makes an
+   unsigned annotated tag, which the workflow accepts as well:
 
    ```sh
    git tag -s v2026.12.0 -m "v2026.12.0" \
@@ -285,6 +305,7 @@ variable `RELEASE_CHECK_ISSUE` to `true`. Only that job has
 |---|---|---|
 | `CACHIX_AUTH_TOKEN` | secret | pushing the built kernel to the `dell-inspiron-3420-nixos` Cachix cache. Without it builds still work, reading the cache only |
 | `RELEASE_CHECK_ISSUE` | variable, optional | `true`: scheduled release checks maintain the tracking issue |
+| `RELEASE_PRIVATE_PATTERNS` | secret, optional | extra patterns (names, host names) that `privacy-check.sh` refuses in notes and reports, one extended regular expression per line |
 
 Nothing else: the release is created with the run's own `GITHUB_TOKEN`.
 Worth considering in the repository settings, though the workflows do not

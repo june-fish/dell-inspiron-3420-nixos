@@ -49,9 +49,12 @@ jobs:
         id: due
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_PRIVATE_PATTERNS: ${{ secrets.RELEASE_PRIVATE_PATTERNS }}
         run: |
-          tools/release/due.sh --outputs "$GITHUB_OUTPUT" | tee report.md
-          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          tools/release/due.sh --outputs "$GITHUB_OUTPUT" > report.md
+          # Before it is shown anywhere: summaries and issues are public.
+          tools/release/privacy-check.sh report.md
+          tee -a "$GITHUB_STEP_SUMMARY" < report.md
       - uses: actions/upload-artifact@v7
         with:
           name: release-check

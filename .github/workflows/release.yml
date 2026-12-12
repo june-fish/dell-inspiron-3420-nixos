@@ -72,7 +72,12 @@ jobs:
         env:
           TAG: ${{ steps.check.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
-        run: tools/release/notes.sh "$TAG" | tee -a "$GITHUB_STEP_SUMMARY"
+          RELEASE_PRIVATE_PATTERNS: ${{ secrets.RELEASE_PRIVATE_PATTERNS }}
+        run: |
+          tools/release/notes.sh "$TAG" > notes.md
+          # Before anything is shown: the summary of a public run is public.
+          tools/release/privacy-check.sh notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
 
   build:
     name: Image
@@ -119,7 +124,12 @@ jobs:
             fi
           done
       - name: Write the notes
-        run: tools/release/notes.sh "$TAG" --assets out | tee notes.md
+        env:
+          RELEASE_PRIVATE_PATTERNS: ${{ secrets.RELEASE_PRIVATE_PATTERNS }}
+        run: |
+          tools/release/notes.sh "$TAG" --assets out > notes.md
+          tools/release/privacy-check.sh notes.md
+          cat notes.md
       - name: Create the draft release
         run: |
           # A draft left by an earlier run for this tag is replaced. A
