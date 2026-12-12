@@ -110,6 +110,9 @@ pkgs.linux_latest.override {
         # -110 and the Adreno never probes (first 7.4 boots,
         # 2026-12-11; nixpkgs' default flipped from y to m).
         SM_GPUCC_8150 = yes;
+        # Embedded controller (local kernel tree): OS-present flag, sleep
+        # notifications, events.
+        EC_DELL_INSPIRON_3420 = module;
         SYSFB_SIMPLEFB = yes;
         FB = yes;
         FB_EFI = yes;
