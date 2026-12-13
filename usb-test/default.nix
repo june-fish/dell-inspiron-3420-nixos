@@ -1015,6 +1015,14 @@ cp usb-soc.dtsi dell-smmu-irqs.dtsi $out/
 		cd-gpios = <&{/soc/pinctrl@3100000} 96 1>;
 		vmmc-supply = <&vreg_l17e_sd>;
 		vqmmc-supply = <&vreg_l6c_sd>;
+		/* UHS-I: the controller's capability register leaves the UHS
+		 * modes out, but the board switches the I/O rail (L6C) to 1.8 V
+		 * and SDR104 at 202 MHz runs clean (2026-12-12: SanDisk 128 GB,
+		 * 60-64 MB/s read vs 23 MB/s in high-speed mode, no CRC or
+		 * tuning errors). */
+		sd-uhs-sdr50;
+		sd-uhs-ddr50;
+		sd-uhs-sdr104;
 		no-sdio;
 		no-mmc;
 		status = "okay";

@@ -13,7 +13,7 @@ Updated 2026-12-12.
 | Touchscreen | Works (tested by hand 2026-12-11) | Melfas HID-over-I2C on i2c1 0x34 (`hid-multitouch 1FD2:B005`); LDO4_C must be voted at exactly 3.300 V (dellimg kernel regulator change) |
 | Internal keyboard, touchpad | Works | I2C HID |
 | NVMe SSD | Works at x4 on the installed system | firmware-trained Gen3 x4 link used through a generic ECAM host (`sc8180xp-dell-ssd.dtb`, kernel `snps,dw-pcie-ecam-rp`): 2.1 GB/s sequential vs 1.5 GB/s at x2 with qcom-pcie; INTx only (one queue, 67k vs 77k 4K IOPS). Live/USB boots still use qcom-pcie at x2 |
-| microSD slot | Controller up, card untested | ACPI SDC2 (QCOM2466): sdhci-msm (sm8150 node), L17E 2.96 V card / L6C 1.8-2.95 V I/O rails, card detect TLMM 96 active low; GCC SDCC RCGs needed CLK_OPS_PARENT_ENABLE (kernel fix) |
+| microSD slot | Works (2026-12-12): card detect, automount, UHS-I SDR104 at 1.8 V (60-64 MB/s read on a SanDisk 128 GB card, 23 MB/s before in high-speed mode) | ACPI SDC2 (QCOM2466): sdhci-msm (sm8150 node), L17E 2.96 V card / L6C 1.8-2.95 V I/O rails, card detect TLMM 96 active low; GCC SDCC RCGs needed CLK_OPS_PARENT_ENABLE (kernel fix); the UHS modes are enabled in the device tree because the controller's capability register leaves them out |
 | Wi-Fi | Works | board file bundled; QCA6390 (ath11k) on 5 GHz: 1170 Mbit/s link, 83 down / 188 up measured (2026-10-15) |
 | USB-A, USB 2 on USB-C | Works | |
 | USB 3 speed, USB-C orientation | Works (`typec` tree, default `display` entry) | QMP combo PHYs as orientation switches, PI3USB102 SBU muxes, pmic_glink connector graphs (same Type-C design as the Lenovo Flex 5G); stick at 5 Gb/s, dock hub at 10 Gb/s |
