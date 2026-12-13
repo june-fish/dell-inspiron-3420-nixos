@@ -283,18 +283,25 @@ MAX_ASSET_BYTES=2000000 tools/release/pack.sh some-file test.img /tmp/pack-test
   people may hold its checksums. Edit it to say so (or delete it), and
   release the next number.
 
-## The scheduled check
+## The scheduled check and automatic releases
 
-`.github/workflows/release-check.yml` runs `due.sh` on `main` and puts the
-report in the run's summary. As merged it runs only when started by hand
-(Actions, `Release check`, "Run workflow"); it has no schedule.
+`.github/workflows/release-check.yml` runs `due.sh` on `main` every day
+(06:23 UTC, or by hand: Actions, `Release check`, "Run workflow") and puts
+the report in the run's summary. `due.sh` enforces the gaps (7 days after
+the last release for kernel, hardware or image changes; 30 days for a
+nixpkgs bump alone), so a daily run does not mean daily releases.
 
-To have it run weekly, uncomment the `schedule:` block in that file and
-push the change to `main`. This is deliberately a commit and not a
-repository variable: a scheduled workflow starts a run every time whether
-or not a variable then skips its jobs, so the only real off switch is not
-having the trigger. (GitHub also disables schedules in a public repository
-after 60 days without activity; it sends a mail before it does.)
+With the repository variable `AUTO_RELEASE` set to `true`, a due release is
+also cut automatically when the cause is a kernel or hardware change
+(`linux`, `nix/kernel.nix`, `modules/`, `usb-test/`, `ucm/`), or when there
+is no release yet. The `auto` job tags `main` with the next version
+(annotated, by `github-actions[bot]`), checks the tag and starts
+`release.yml` with `publish=true`, which builds the image and publishes the
+release directly instead of leaving a draft. Image-only and nixpkgs-only
+changes are reported but still released by hand. Unset the variable (or
+set it to anything else) to stop automatic releases; the daily report
+carries on. (GitHub disables schedules in a public repository after 60
+days without activity; it sends a mail before it does.)
 
 The check can keep an issue titled "Release check" up to date: opened or
 rewritten with the report when a release is due, closed when none is. For
@@ -307,6 +314,7 @@ variable `RELEASE_CHECK_ISSUE` to `true`. Only that job has
 | Name | Kind | Needed for |
 |---|---|---|
 | `CACHIX_AUTH_TOKEN` | secret | pushing the built kernel to the `dell-inspiron-3420-nixos` Cachix cache. Without it builds still work, reading the cache only |
+| `AUTO_RELEASE` | variable, optional | `true`: the daily check tags and publishes a release by itself when kernel or hardware support changed (see above) |
 | `RELEASE_CHECK_ISSUE` | variable, optional | `true`: scheduled release checks maintain the tracking issue |
 | `RELEASE_PRIVATE_PATTERNS` | secret, optional | extra patterns (names, host names) that `privacy-check.sh` refuses in notes and reports, one extended regular expression per line |
 

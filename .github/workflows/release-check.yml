@@ -1,7 +1,9 @@
 # Reports whether a release is due (tools/release/due.sh): what changed on
-# main since the last v* tag, and the next version number. It only
-# reports. It never tags or publishes; cutting a release stays a manual
-# step (docs/RELEASING.md).
+# main since the last v* tag, and the next version number. With the
+# repository variable AUTO_RELEASE = true, a due release whose cause is a
+# kernel or hardware change (or the very first release) is cut
+# automatically: the job tags main and starts release.yml, which builds the
+# image and publishes the release (docs/RELEASING.md, "Automatic releases").
 name: Release check
 
 on:
@@ -11,13 +13,9 @@ on:
         description: Also open or update the "Release check" issue when a release is due (and close it when none is)
         type: boolean
         default: false
-  # Not scheduled: enabling the weekly check is the owner's decision. To
-  # enable it, uncomment the two lines below (docs/RELEASING.md, "The
-  # scheduled check"). A schedule trigger starts a run every time even if
-  # every job is then skipped by an if:, so there is no variable to switch
-  # it on with; the commit that uncomments this is the switch.
-  # schedule:
-  #   - cron: "23 6 * * 1" # Mondays 06:23 UTC
+  # Daily: due.sh itself enforces the minimum gap between releases.
+  schedule:
+    - cron: "23 6 * * *" # 06:23 UTC
 
 concurrency:
   group: release-check
@@ -40,6 +38,9 @@ jobs:
     outputs:
       due: ${{ steps.due.outputs.due }}
       next_version: ${{ steps.due.outputs.next_version }}
+      last_tag: ${{ steps.due.outputs.last_tag }}
+      kernel_changed: ${{ steps.due.outputs.kernel_changed }}
+      hardware_changed: ${{ steps.due.outputs.hardware_changed }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -95,3 +96,45 @@ jobs:
           elif [ -n "$n" ]; then
             gh issue close "$n" --comment "No release is due any more."
           fi
+
+  # Automatic release: only when the owner switched it on (repository
+  # variable AUTO_RELEASE = true), only for kernel or hardware changes (or
+  # the first release), and only from main. A tag pushed with the workflow
+  # token starts no workflow, so release.yml is started by dispatch.
+  auto:
+    name: Automatic release
+    needs: check
+    if: >-
+      vars.AUTO_RELEASE == 'true' && needs.check.outputs.due == 'true' &&
+      (needs.check.outputs.last_tag == '' || needs.check.outputs.kernel_changed == 'true' ||
+       needs.check.outputs.hardware_changed == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    env:
+      TAG: ${{ needs.check.outputs.next_version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Tag main
+        run: |
+          git fetch --force origin '+refs/tags/*:refs/tags/*'
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG exists already"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$TAG" -m "Automatic release: kernel or hardware support changed on main."
+          tools/release/check-tag.sh "$TAG" origin/main
+          git push origin "refs/tags/$TAG"
+      - name: Build and publish
+        run: |
+          gh workflow run release.yml --ref main -f tag="$TAG" -f publish=true
+          echo "Tagged $TAG and started the release build." >> "$GITHUB_STEP_SUMMARY"

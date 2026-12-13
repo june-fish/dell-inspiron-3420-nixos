@@ -18,6 +18,10 @@ on:
         description: Existing release tag to build and publish as a draft, e.g. v2026.12.0
         type: string
         required: true
+      publish:
+        description: Publish the release instead of leaving a draft (automatic releases)
+        type: boolean
+        default: false
 
 # One run per tag, and never cancelled: a second push or dispatch for the
 # same tag waits for the first.
@@ -141,10 +145,11 @@ jobs:
             fi
             gh release delete "$TAG" --yes
           fi
-          args=(--draft --verify-tag --title "$TAG" --notes-file notes.md)
+          args=(--verify-tag --title "$TAG" --notes-file notes.md)
+          if [ "${{ inputs.publish }}" != true ]; then args+=(--draft); fi
           if [ "$PRERELEASE" = true ]; then args+=(--prerelease); fi
           gh release create "$TAG" "${args[@]}" out/*
           {
-            echo "Draft release for $TAG created. Review and publish it:"
+            echo "Release for $TAG created (draft unless published automatically):"
             gh release view "$TAG" --json url --jq .url
           } >> "$GITHUB_STEP_SUMMARY"
