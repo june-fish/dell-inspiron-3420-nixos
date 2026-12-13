@@ -6,7 +6,7 @@ log=/var/log/dell-dp-bisect.log
 sleep 20
 echo 0 > /sys/power/pm_async
 echo 0 > $P/abort_late_at; echo 0 > $P/abort_noirq_at
-echo $2 > $P/abort_$1_at
+echo "$2" > "$P/abort_$1_at"
 echo "$(date -Is) abort $1 at $2 (armed)" >> $log; sync
 dmesg -C
 PMTEST=platform /root/dp-bisect.sh "abort-$1-$2" 39

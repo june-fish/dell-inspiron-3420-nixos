@@ -11,7 +11,7 @@
 # A boot that hangs falls back through GRUB's pending flag to the previous
 # generation (good tree and kernel).
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
 dtb=$1 label=$2 sedexpr=${3:-}
 O=(-o ControlPath=none -o ControlMaster=no -o ConnectTimeout=15 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o BatchMode=yes)
 ip=$(tools/dell-ip.sh)

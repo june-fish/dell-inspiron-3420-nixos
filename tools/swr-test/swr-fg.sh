@@ -2,8 +2,8 @@
 # swr-fg.sh: does frame generation start? Master-only test (amplifiers stay in shutdown).
 export PATH=/run/current-system/sw/bin
 R=/sys/kernel/debug/regmap/217:250:1:0/registers
-rd(){ bash /root/swrm.sh rd $1; }
-wr(){ bash /root/swrm.sh wr $1 $2; }
+rd(){ bash /root/swrm.sh rd "$1"; }
+wr(){ bash /root/swrm.sh wr "$1" "$2"; }
 echo "0d43 01" > $R; echo "0042 06" > $R; echo "0043 08" > $R
 linux_init(){ # qcom_swrm_init() of 7.4, v1.3 path
   wr 0x101c 0x07; wr 0x500 1; wr 0x204 0x1ffff

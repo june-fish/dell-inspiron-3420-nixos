@@ -3,7 +3,7 @@
 # wait for a NEW boot (different boot_id) with dell.dt=EXPECTED_DT, print its IP.
 # The live system joins as a new ephemeral node each boot; the SSD system
 # keeps its Tailscale identity, so it comes back on the same address.
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 O=(-o ControlPath=none -o ConnectTimeout=10 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o BatchMode=yes)
 old=$(tools/dell-ip.sh)
 oldboot=$(timeout 20 ssh "${O[@]}" "root@$old" 'cat /proc/sys/kernel/random/boot_id' 2>/dev/null)

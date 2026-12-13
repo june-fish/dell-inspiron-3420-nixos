@@ -1,0 +1,7 @@
+# Most of these scripts run commands on the laptop over ssh, or hand a
+# script to sh -c, awk, python or nix as a single-quoted string. In both
+# cases the two notes below point at the intended behaviour: variables in
+# the remote command are meant to expand on the desktop (SC2029), and
+# single-quoted text is meant to reach the other program unexpanded
+# (SC2016).
+disable=SC2029,SC2016

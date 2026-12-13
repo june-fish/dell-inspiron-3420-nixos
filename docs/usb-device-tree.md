@@ -2,8 +2,12 @@
 
 Notes from the USB bring-up on where the USB nodes in `usb-test/` get their
 resources (clocks, interrupts, power domains, SMMU streams) and what still
-depends on the firmware. `nix build "path:$PWD#usb-test-dtb"` builds all the
-device trees; `usb-test/check-dtb.py` checks the compiled result.
+depends on the firmware. They describe the first tree
+(`usb-test/sc8180xp-dell-usb.dts`) as it was then; the trees layered on it
+since (Type-C, NVMe, display and the rest) are listed in
+[STATUS.md](../STATUS.md).
+`nix build "path:$PWD#usb-test-dtb" -o result-usb-dtb` builds all the device
+trees; `usb-test/check-dtb.py` checks the compiled result.
 
 ## Scope and remaining firmware dependencies
 

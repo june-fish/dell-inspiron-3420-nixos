@@ -1,5 +1,5 @@
 # Power management, the hardware watchdog, and a systemd workaround.
-{ config, lib, pkgs, ... }:
+{ lib, ... }:
 {
   # The APSS watchdog (in the device tree since the thermal tree): systemd
   # feeds it, a hung system or a hung shutdown resets. Hardware maximum 32 s.
@@ -18,7 +18,10 @@
     description = "Allow runtime suspend of the USB controllers and PHYs";
     wantedBy = [ "multi-user.target" ];
     after = [ "multi-user.target" ];
-    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
     script = ''
       for d in /sys/bus/platform/devices/*; do
         case "$(basename "$(readlink -f $d/driver 2>/dev/null)")" in
@@ -38,7 +41,10 @@
     description = "Enable PCIe ASPM on all links";
     wantedBy = [ "multi-user.target" ];
     after = [ "multi-user.target" ];
-    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
     script = "echo default > /sys/module/pcie_aspm/parameters/policy";
   };
 

@@ -8,8 +8,7 @@
  * mailbox, rpmh-stats) -> this file. Boot the probe tree first; it answers
  * whether the ADSP is already running without touching it.
  *
- * Build requirements (see usb-test/adsp/generate-soc.patch and
- * usb-test/adsp/default.nix.snippet):
+ * Build requirements (see generate-soc.py and usb-test/default.nix):
  *   - generate-soc.py emits apss_shared, aoss_qmp, remoteproc_adsp and
  *     smp2p-lpass;
  *   - /soc/rsc@18200000/power-controller (rpmhpd) must NOT be disabled for

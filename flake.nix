@@ -18,7 +18,7 @@
       kernelSource = builtins.path {
         path = ./linux;
         name = "dell-linux-source";
-        filter = path: type: !(lib.hasInfix "/.git" (toString path));
+        filter = path: _type: !(lib.hasInfix "/.git" (toString path));
       };
 
       # Everything cross-compiled from x86_64: the live image and its
@@ -71,6 +71,23 @@
         };
       imageSystem = imageSystemWith crossPkgs crossKernel;
 
+      # Linting runs on either platform.
+      lintSystems = [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
+      # The Nix files and shell scripts of this repository, without linux/.
+      lintSource = builtins.path {
+        path = ./.;
+        name = "dellimg-lint-source";
+        filter =
+          path: type:
+          if type == "directory" then
+            path != toString ./linux
+          else
+            lib.hasSuffix ".nix" path || lib.hasSuffix ".sh" path || baseNameOf path == ".shellcheckrc";
+      };
+
     in
     {
       # Hardware support, for importing into any NixOS configuration for this
@@ -88,8 +105,6 @@
             ./hosts/example
           ];
         };
-      }
-      // {
         # RAM-booted live image on the boot stick.
         live = imageSystem [ ./images/live.nix ];
         # The live image built natively, without SSH keys, Wi-Fi board file
@@ -126,5 +141,51 @@
           }
         ];
       };
+
+      # nix flake init -t <this flake>: a configuration of your own that
+      # imports nixosModules.default from a release tag (README).
+      templates.default = {
+        path = ./templates/default;
+        description = "NixOS configuration for the Dell Inspiron 14 3420 using this flake's hardware module";
+      };
+
+      # nix fmt
+      formatter = lib.genAttrs lintSystems (system: nixpkgs.legacyPackages.${system}.nixfmt-tree);
+
+      # nix flake check: formatting, shellcheck, and the device trees with
+      # the tests their build runs. (It also evaluates the NixOS
+      # configurations above; it does not build them.)
+      checks = lib.genAttrs lintSystems (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+        in
+        {
+          nixfmt = pkgs.runCommand "dellimg-nixfmt" { nativeBuildInputs = [ pkgs.nixfmt ]; } ''
+            find ${lintSource} -name '*.nix' -exec nixfmt --check {} +
+            touch $out
+          '';
+          shellcheck = pkgs.runCommand "dellimg-shellcheck" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
+            cd ${lintSource}
+            find . -name '*.sh' -exec shellcheck {} +
+            touch $out
+          '';
+          # The template's configuration evaluates against this checkout
+          # (its flake.nix is the same module list with dellimg from a tag).
+          template = pkgs.writeText "dellimg-template-drv" (
+            builtins.unsafeDiscardStringContext
+              (lib.nixosSystem {
+                modules = [
+                  self.nixosModules.default
+                  ./templates/default/configuration.nix
+                ];
+              }).config.system.build.toplevel.drvPath
+          );
+          device-trees = import ./usb-test {
+            pkgs = if system == "x86_64-linux" then crossPkgs else nativePkgs;
+            inherit kernelSource;
+          };
+        }
+      );
     };
 }

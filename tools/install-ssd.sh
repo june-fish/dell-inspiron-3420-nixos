@@ -125,11 +125,15 @@ for k, v in d.items():
             need.add(i + "^" + ",".join(outs))
 print("\n".join(sorted(need)))')
 	echo "x86-built inputs:"; echo "$x86"
+	x86_drvs=()
+	if [ -n "$x86" ]; then mapfile -t x86_drvs <<<"$x86"; fi
 	# A slow extra binary cache must not stop a build: cache.nixos.org only.
 	# At most 15 build threads per build on the desktop, two builds at once:
 	# one derivation at a time, 15 cores for it.
 	outs=$(nix build --no-link --print-out-paths --option substituters https://cache.nixos.org/ --fallback \
-		--option max-jobs 1 --option cores 15 $x86)
+		--option max-jobs 1 --option cores 15 "${x86_drvs[@]}")
+	out_paths=()
+	if [ -n "$outs" ]; then mapfile -t out_paths <<<"$outs"; fi
 	if [ "$STAGE" = deploy ]; then
 		# Large sources the remote build would also copy (the kernel source
 		# alone is 686 MB): send them and the x86 outputs resumably first.
@@ -145,9 +149,11 @@ for s in sorted(srcs):
     out = subprocess.run(["nix", "path-info", "-s", s], capture_output=True, text=True).stdout.split()
     if len(out) == 2 and int(out[1]) > 50_000_000:
         print(s)')
-		IP=$IP "$HERE/push-paths.sh" $outs $big
+		big_paths=()
+		if [ -n "$big" ]; then mapfile -t big_paths <<<"$big"; fi
+		IP=$IP "$HERE/push-paths.sh" "${out_paths[@]}" "${big_paths[@]}"
 	fi
-	nix copy --no-check-sigs --to "$STORE" $outs
+	nix copy --no-check-sigs --to "$STORE" "${out_paths[@]}"
 	if [ "$STAGE" = x86 ]; then
 		echo "x86 parts are in the Dell's store; nixos-rebuild switch on the laptop can use them"
 		exit 0

@@ -1,5 +1,4 @@
 result
-result-fast
 # out-of-tree module build artefacts
 tools/*/.*.cmd
 tools/*/*.o
@@ -11,3 +10,4 @@ tools/*/modules.order
 gcroots/
 result-*
 .ssd-toplevel
+logs/

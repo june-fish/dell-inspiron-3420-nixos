@@ -1,5 +1,11 @@
 # The dellimg kernel, its command line and the initrd modules.
-{ config, lib, pkgs, dellKernelSource, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  dellKernelSource,
+  ...
+}:
 let
   cfg = config.hardware.dell-inspiron-14-3420;
   overlays = lib.optional cfg.kernel.ccache (import ../../nix/ccache-overlay.nix);
@@ -89,8 +95,22 @@ in
   # (pcie_qcom is built into the kernel; the PHY and nvme are modules.)
   boot.initrd.includeDefaultModules = false;
   boot.initrd.availableKernelModules = [
-    "nvme" "phy_qcom_qmp_pcie" "btrfs" "ext4" "vfat" "nls_cp437" "nls_iso8859_1"
-    "i2c_qcom_geni" "i2c_hid_of" "hid_multitouch" "usb_storage" "uas" "sd_mod"
+    "nvme"
+    "phy_qcom_qmp_pcie"
+    "btrfs"
+    "ext4"
+    "vfat"
+    "nls_cp437"
+    "nls_iso8859_1"
+    "i2c_qcom_geni"
+    "i2c_hid_of"
+    "hid_multitouch"
+    "usb_storage"
+    "uas"
+    "sd_mod"
   ];
-  boot.initrd.kernelModules = [ "phy_qcom_qmp_pcie" "nvme" ];
+  boot.initrd.kernelModules = [
+    "phy_qcom_qmp_pcie"
+    "nvme"
+  ];
 }

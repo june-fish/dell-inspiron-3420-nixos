@@ -2,7 +2,7 @@
 # with-dtb.sh DTB [STAGES...] : boot the SSD system once with DTB as
 # current.dtb, run run-on-dell.sh STAGES there, report, restore the tree.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
 dtb=$1; shift
 O=(-o ControlPath=none -o ConnectTimeout=10 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o BatchMode=yes)
 # Restore the good tree wherever we are (SSD system or the stick's live one).

@@ -1,25 +1,33 @@
 # Firmware: the linux-firmware files this machine uses, the Wi-Fi board file,
 # and (optionally) the GPU/ADSP/CDSP images from the Windows partition.
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   cfg = config.hardware.dell-inspiron-14-3420;
 in
 lib.mkMerge [
   {
     hardware.firmware = [
-      (pkgs.runCommand "dell-3420-firmware" { } (''
-        src=${pkgs.linux-firmware}/lib/firmware
-        mkdir -p $out/lib/firmware
-        cd $src
-        shopt -u nullglob
-        for f in ath11k/QCA6390 qca/htbtfw20.tlv* qca/htnv20.bin* qca/crbtfw* qca/crnv* rtl_nic/rtl8156* rtl_nic/rtl8153* qcom/a630_sqe.fw* qcom/a640_gmu.bin*; do
-          [ -e "$f" ] || { echo "missing firmware: $f" >&2; exit 1; }
-          cp -rL --parents "$f" $out/lib/firmware/
-          chmod -R u+w $out/lib/firmware
-        done
-      '' + lib.optionalString (cfg.firmware.wifiBoardFile != null) ''
-        cp ${cfg.firmware.wifiBoardFile} $out/lib/firmware/ath11k/QCA6390/hw2.0/board.bin
-      ''))
+      (pkgs.runCommand "dell-3420-firmware" { } (
+        ''
+          src=${pkgs.linux-firmware}/lib/firmware
+          mkdir -p $out/lib/firmware
+          cd $src
+          shopt -u nullglob
+          for f in ath11k/QCA6390 qca/htbtfw20.tlv* qca/htnv20.bin* qca/crbtfw* qca/crnv* rtl_nic/rtl8156* rtl_nic/rtl8153* qcom/a630_sqe.fw* qcom/a640_gmu.bin*; do
+            [ -e "$f" ] || { echo "missing firmware: $f" >&2; exit 1; }
+            cp -rL --parents "$f" $out/lib/firmware/
+            chmod -R u+w $out/lib/firmware
+          done
+        ''
+        + lib.optionalString (cfg.firmware.wifiBoardFile != null) ''
+          cp ${cfg.firmware.wifiBoardFile} $out/lib/firmware/ath11k/QCA6390/hw2.0/board.bin
+        ''
+      ))
     ];
   }
 
@@ -31,9 +39,20 @@ lib.mkMerge [
     systemd.services.dell-wifi-board = {
       description = "Fetch the Wi-Fi board file from the Windows partition";
       wantedBy = [ "multi-user.target" ];
-      before = [ "NetworkManager.service" "dell-gpu-firmware.service" ];
-      path = with pkgs; [ coreutils util-linux findutils kmod ];
-      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+      before = [
+        "NetworkManager.service"
+        "dell-gpu-firmware.service"
+      ];
+      path = with pkgs; [
+        coreutils
+        util-linux
+        findutils
+        kmod
+      ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
       script = ''
         keep=/var/lib/dell-firmware
         install -d -m 700 "$keep"
@@ -83,8 +102,17 @@ lib.mkMerge [
       description = "Fetch the GPU and ADSP firmware (Windows partition, else the SSD copy) and load msm";
       wantedBy = [ "multi-user.target" ];
       before = [ "display-manager.service" ];
-      path = with pkgs; [ coreutils util-linux findutils kmod diffutils ];
-      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+      path = with pkgs; [
+        coreutils
+        util-linux
+        findutils
+        kmod
+        diffutils
+      ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
       script = ''
         st=/proc/device-tree/soc/gpu@2c00000/status
         if [ ! -e "$st" ] || [ "$(tr -d '\0' < "$st")" != okay ]; then

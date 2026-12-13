@@ -61,19 +61,20 @@ check_table() {   # $1 = expected p7 size
 	     <(table_body <<<"$cur" | sed -E "s/size= *$want,/size=P7SIZE,/") >/dev/null ||
 		die "partition table differs from $EXPECTED_TABLE in more than p7's size"
 	if [ "$TEST_MODE" != 1 ]; then
-		[ "$(cat /sys/class/block/$(basename "$PART")/start)" = "$P7_START" ] || die "kernel view: p7 start differs"
-		[ "$(cat /sys/class/block/$(basename "$PART")/size)" = "$want" ] || die "kernel view: p7 size is not $want"
+		[ "$(cat "/sys/class/block/$(basename "$PART")/start")" = "$P7_START" ] || die "kernel view: p7 start differs"
+		[ "$(cat "/sys/class/block/$(basename "$PART")/size")" = "$want" ] || die "kernel view: p7 size is not $want"
 	fi
 	echo "partition table ok (p7 start $P7_START, size $want sectors)"
 }
 
 check_unused() {
-	local d=$(basename "$DISK")
+	local d
+	d=$(basename "$DISK")
 	if grep -q "$d" /proc/mounts; then die "something on $DISK is mounted:
 $(grep "$d" /proc/mounts)"; fi
 	if grep -q "$d" /proc/swaps 2>/dev/null; then die "swap on $DISK is active"; fi
-	if [ "$TEST_MODE" != 1 ] && [ -d /sys/class/block/$(basename "$PART")/holders ] &&
-	   [ -n "$(ls /sys/class/block/$(basename "$PART")/holders)" ]; then
+	if [ "$TEST_MODE" != 1 ] && [ -d "/sys/class/block/$(basename "$PART")/holders" ] &&
+	   [ -n "$(ls "/sys/class/block/$(basename "$PART")/holders")" ]; then
 		die "$PART has holders (dm/loop?)"
 	fi
 	if command -v fuser >/dev/null && fuser -s "$PART" 2>/dev/null; then die "a process has $PART open"; fi

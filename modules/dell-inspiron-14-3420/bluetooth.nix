@@ -7,7 +7,12 @@
 # address kept in the registry). Here the address is derived from
 # /etc/machine-id, so it is stable for an installation and differs between
 # machines, or it can be set explicitly.
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   cfg = config.hardware.dell-inspiron-14-3420;
   # Sets the address over the kernel's management socket once the controller
@@ -39,14 +44,19 @@ in
       serviceConfig.Type = "oneshot";
       scriptArgs = "%I";
       script = ''
-        ${if cfg.bluetoothAddress != null then ''
-          addr=${cfg.bluetoothAddress}
-        '' else ''
-          h=$(sha256sum /etc/machine-id | cut -c1-12)
-          # first octet: locally administered, not a group address
-          first=$(printf '%02x' $(( (0x''${h:0:2} & 0xfc) | 0x02 )))
-          addr=$first$(echo "''${h:2}" | sed 's/../:&/g')
-        ''}
+        ${
+          if cfg.bluetoothAddress != null then
+            ''
+              addr=${cfg.bluetoothAddress}
+            ''
+          else
+            ''
+              h=$(sha256sum /etc/machine-id | cut -c1-12)
+              # first octet: locally administered, not a group address
+              first=$(printf '%02x' $(( (0x''${h:0:2} & 0xfc) | 0x02 )))
+              addr=$first$(echo "''${h:2}" | sed 's/../:&/g')
+            ''
+        }
         exec ${setAddress}/bin/bt-public-addr "$1" "$addr"
       '';
     };

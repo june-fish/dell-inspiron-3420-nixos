@@ -6,7 +6,7 @@
 # pending is cleared first: a boot whose dell-boot-ok has not finished yet
 # would otherwise send GRUB to the previous generation.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
 dtb=$1
 O=(-o ControlPath=none -o ConnectTimeout=10 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o BatchMode=yes)
 ip=$(tools/dell-ip.sh)
