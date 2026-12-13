@@ -3,15 +3,16 @@
 # runner. Userland comes from cache.nixos.org; the kernel is built here
 # (2-3 h on 4 vCPU) and pushed to the project's Cachix cache, so later
 # runs with the same kernel derivation download it. The image is uploaded
-# as a workflow artifact, and attached to a GitHub Release for v* tags (or by hand from
-# workflow_dispatch with "release" set).
+# as a workflow artifact.
+#
+# This is the only definition of the build: release.yml calls it for a v*
+# tag (workflow_call) and publishes the artifact as a GitHub Release. See
+# docs/RELEASING.md.
 name: Live image
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
-    # Path filters do not apply to tag pushes.
     paths:
       - flake.nix
       - flake.lock
@@ -20,18 +21,35 @@ on:
       - modules/**
       - nix/**
       - usb-test/**
+      - tools/release/pack.sh
       - .github/workflows/live-image.yml
   workflow_dispatch:
+  workflow_call:
     inputs:
-      release:
-        description: Also publish the image as a release (a prerelease tagged live-<commit> unless run on a v* tag)
-        type: boolean
-        default: false
+      ref:
+        description: What to build (a tag, branch or commit); empty for the commit the workflow runs on
+        type: string
+        default: ""
+      version:
+        description: Version to name the image after; empty for the commit hash
+        type: string
+        default: ""
+    secrets:
+      CACHIX_AUTH_TOKEN:
+        description: Lets the build push the kernel to the Cachix cache; without it the cache is only read
+        required: false
+    outputs:
+      artifact:
+        description: Name of the uploaded artifact (the compressed image and SHA256SUMS)
+        value: ${{ jobs.build.outputs.artifact }}
 
-# A newer push supersedes a running build; release tags are never cancelled.
+# A newer push supersedes a running build. A build for a release (called
+# with a version) is never cancelled, and is in a group of its own. The
+# group does not use github.workflow: in a called workflow that is the
+# caller's name, and a group shared with the caller would block it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  group: live-image-${{ inputs.version || github.ref }}
+  cancel-in-progress: ${{ inputs.version == '' }}
 
 permissions:
   contents: read
@@ -51,6 +69,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}
           submodules: true
       - uses: cachix/install-nix-action@v32
       - name: Evaluate the images and the example system
@@ -70,7 +89,7 @@ jobs:
     env:
       HAVE_CACHIX_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN != '' }}
     outputs:
-      version: ${{ steps.pack.outputs.version }}
+      artifact: ${{ steps.pack.outputs.name }}
     steps:
       - name: Free disk space
         run: |
@@ -86,6 +105,7 @@ jobs:
           df -h / /mnt
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}
           submodules: true
       - uses: cachix/install-nix-action@v32
         with:
@@ -117,18 +137,17 @@ jobs:
             $(nix build --no-link --print-out-paths "$KERNEL^out,modules")
       - name: Build the image
         run: nix build -L --out-link result-live "$IMAGE"
-      - name: Compress
+      - name: Compress and checksum
         id: pack
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then v=$GITHUB_REF_NAME; else v=$(git rev-parse --short=12 HEAD); fi
+          v=${VERSION:-$(git rev-parse --short=12 HEAD)}
           name=dell-inspiron-14-3420-live-$v.img
-          mkdir -p out
           ls -lL result-live
-          # zstd skips symlinks given by name, so read the image from stdin.
-          zstd -T0 -12 --long=27 < result-live > "out/$name.zst"
-          (cd out && sha256sum "$name.zst" > "$name.zst.sha256")
-          ls -l out
-          echo "version=$v" >> "$GITHUB_OUTPUT"
+          # Writes out/$name.zst (in parts if it is too large for a
+          # release file) and out/SHA256SUMS.
+          tools/release/pack.sh result-live "$name" out
           echo "name=$name" >> "$GITHUB_OUTPUT"
       - name: Disk usage
         if: always()
@@ -139,27 +158,3 @@ jobs:
           path: out/
           compression-level: 0
           retention-days: 30
-
-  release:
-    name: Release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v7
-        with:
-          path: out
-          merge-multiple: true
-      - uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('live-{0}', needs.build.outputs.version) }}
-          target_commitish: ${{ github.sha }}
-          prerelease: ${{ github.ref_type != 'tag' }}
-          files: out/*
-          fail_on_unmatched_files: true
-          body: |
-            Live USB image for the Dell Inspiron 14 3420, built from ${{ github.sha }}.
-            Decompress with `zstd -d`, check it against the .sha256 file, and write
-            it to a USB stick as described in the README.

@@ -1,0 +1,150 @@
+# Publishes a release for a pushed tag vYYYY.MM.N (or -rcK): checks the
+# tag, builds the live image with the one build definition
+# (live-image.yml), and creates a draft GitHub Release with the image, its
+# checksums and generated notes. The draft is published by hand. Nothing
+# here creates a tag. See docs/RELEASING.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  # To build an existing tag again after the workflow or the release
+  # scripts were fixed: run from main and name the tag. The workflow and
+  # tools/release/ notes scripts then come from main, the source that is
+  # built (and its pack.sh) from the tag.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build and publish as a draft, e.g. v2026.12.0
+        type: string
+        required: true
+
+# One run per tag, and never cancelled: a second push or dispatch for the
+# same tag waits for the first.
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+# bash with pipefail (the default shell has none), so that a failing
+# script is not hidden by the `| tee` after it.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Cheap checks first: a bad tag fails in a minute, not after the build.
+  validate:
+    name: Check the tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Fetch the tags and main
+        # actions/checkout replaces the tag it was started for with a
+        # lightweight one; fetch the real (annotated) tags again.
+        run: git fetch --force origin '+refs/tags/*:refs/tags/*' '+refs/heads/main:refs/remotes/origin/main'
+      - name: Check the tag
+        id: check
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: tools/release/check-tag.sh --outputs "$GITHUB_OUTPUT" "$TAG" origin/main
+      - name: Check that the release is not published already
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # A draft (which a read-only token may not even see) is fine: the
+          # publish job replaces it.
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null) && [ "$draft" != true ]; then
+            echo "::error::$TAG is published already. A published release is not replaced; delete it by hand first, or use the next version."
+            exit 1
+          fi
+      - name: Preview the notes
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PRIVATE_PATTERNS: ${{ secrets.RELEASE_PRIVATE_PATTERNS }}
+        run: |
+          tools/release/notes.sh "$TAG" > notes.md
+          # Before anything is shown: the summary of a public run is public.
+          tools/release/privacy-check.sh notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Image
+    needs: validate
+    uses: ./.github/workflows/live-image.yml
+    with:
+      ref: ${{ needs.validate.outputs.tag }}
+      version: ${{ needs.validate.outputs.tag }}
+    secrets:
+      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+
+  publish:
+    name: Draft release
+    needs: [validate, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.validate.outputs.tag }}
+      PRERELEASE: ${{ needs.validate.outputs.prerelease }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Fetch the tags
+        run: git fetch --force origin '+refs/tags/*:refs/tags/*'
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: out
+      - name: Check the files
+        run: |
+          ls -l out
+          (cd out && sha256sum -c --ignore-missing SHA256SUMS)
+          # GitHub refuses release files of 2 GiB or more; pack.sh splits
+          # well below that.
+          for f in out/*; do
+            if [ "$(stat -c %s "$f")" -ge 2147483648 ]; then
+              echo "::error::$f is too large for a release"
+              exit 1
+            fi
+          done
+      - name: Write the notes
+        env:
+          RELEASE_PRIVATE_PATTERNS: ${{ secrets.RELEASE_PRIVATE_PATTERNS }}
+        run: |
+          tools/release/notes.sh "$TAG" --assets out > notes.md
+          tools/release/privacy-check.sh notes.md
+          cat notes.md
+      - name: Create the draft release
+        run: |
+          # A draft left by an earlier run for this tag is replaced. A
+          # published release never is.
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$draft" != true ]; then
+              echo "::error::$TAG is published already; not replacing it."
+              exit 1
+            fi
+            gh release delete "$TAG" --yes
+          fi
+          args=(--draft --verify-tag --title "$TAG" --notes-file notes.md)
+          if [ "$PRERELEASE" = true ]; then args+=(--prerelease); fi
+          gh release create "$TAG" "${args[@]}" out/*
+          {
+            echo "Draft release for $TAG created. Review and publish it:"
+            gh release view "$TAG" --json url --jq .url
+          } >> "$GITHUB_STEP_SUMMARY"

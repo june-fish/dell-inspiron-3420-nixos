@@ -1,0 +1,97 @@
+# Reports whether a release is due (tools/release/due.sh): what changed on
+# main since the last v* tag, and the next version number. It only
+# reports. It never tags or publishes; cutting a release stays a manual
+# step (docs/RELEASING.md).
+name: Release check
+
+on:
+  workflow_dispatch:
+    inputs:
+      tracking_issue:
+        description: Also open or update the "Release check" issue when a release is due (and close it when none is)
+        type: boolean
+        default: false
+  # Not scheduled: enabling the weekly check is the owner's decision. To
+  # enable it, uncomment the two lines below (docs/RELEASING.md, "The
+  # scheduled check"). A schedule trigger starts a run every time even if
+  # every job is then skipped by an if:, so there is no variable to switch
+  # it on with; the commit that uncomments this is the switch.
+  # schedule:
+  #   - cron: "23 6 * * 1" # Mondays 06:23 UTC
+
+concurrency:
+  group: release-check
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# bash with pipefail (the default shell has none), so that a failing
+# script is not hidden by the `| tee` after it.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: Is a release due?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+      next_version: ${{ steps.due.outputs.next_version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Check
+        id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PRIVATE_PATTERNS: ${{ secrets.RELEASE_PRIVATE_PATTERNS }}
+        run: |
+          tools/release/due.sh --outputs "$GITHUB_OUTPUT" > report.md
+          # Before it is shown anywhere: summaries and issues are public.
+          tools/release/privacy-check.sh report.md
+          tee -a "$GITHUB_STEP_SUMMARY" < report.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-check
+          path: report.md
+          retention-days: 7
+
+  # Only when asked for: by the input, or for scheduled runs by the
+  # repository variable RELEASE_CHECK_ISSUE = true.
+  issue:
+    name: Tracking issue
+    needs: check
+    if: inputs.tracking_issue || (github.event_name == 'schedule' && vars.RELEASE_CHECK_ISSUE == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      DUE: ${{ needs.check.outputs.due }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Release check
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-check
+      - name: Open, update or close the issue
+        run: |
+          # The issue is recognised by its exact title and by having been
+          # opened by this workflow (a bot), not by anyone else.
+          n=$(gh issue list --state open --search "in:title $TITLE" --json number,title,author |
+            jq -r --arg t "$TITLE" '[.[] | select(.title == $t and .author.is_bot)][0].number // empty')
+          if [ "$DUE" = true ]; then
+            if [ -n "$n" ]; then
+              gh issue edit "$n" --body-file report.md
+            else
+              gh issue create --title "$TITLE" --body-file report.md
+            fi
+          elif [ -n "$n" ]; then
+            gh issue close "$n" --comment "No release is due any more."
+          fi
