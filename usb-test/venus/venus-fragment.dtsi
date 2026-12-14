@@ -21,10 +21,10 @@
  *
  * State (2026-12-14): the same nodes were tested as a runtime overlay with
  * out-of-tree builds of the driver: the firmware boots and H.264 decode is
- * bit-exact. Not yet run as written here: the overlay also had a bypass
- * entry for stream 0x1300 (the vendor tree's ID), had no required-opps (so
- * no MMCX performance votes), and its memory region was not a registered
- * reserved-memory node. This tree has not been booted.
+ * bit-exact, with the bypass entry for 0x2300/0x60 alone. Not yet run as
+ * written here: the overlay had no required-opps (so no MMCX performance
+ * votes), and its memory region was not a registered reserved-memory node.
+ * This tree has not been booted.
  *
  * Firmware memory: 5 MiB at the vendor address, inside the block the UEFI
  * memory map reserves (0x8b700000-0x9aafffff), clear of the ADSP
