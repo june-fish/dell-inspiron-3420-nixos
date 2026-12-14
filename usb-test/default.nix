@@ -823,4 +823,15 @@ pkgs.runCommand "dell-usb-test-dtb"
     test "$(fdtget -t x $c /soc/spmi@c440000 interrupts-extended | cut -d' ' -f2-)" = "1 4"
     test "$(fdtget -t s $c /soc/mmc@8804000 compatible)" = "qcom,sm8150-sdhci qcom,sdhci-msm-v5"
     fdtget -t x $c /pcie-ecam@70000000 interrupt-map | grep -q " 297 4 "
+    # The installed tree plus the hardware video codec (usb-test/venus): Venus
+    # with the firmware from the Windows driver store. A separate tree until
+    # it has run for a while: pick it with hardware.dell-inspiron-14-3420.deviceTree.
+    v=$out/sc8180xp-dell-ssd-venus.dtb
+    dtc -q -I dtb -O dts -o ssd-venus.dts $c
+    cat ${./venus}/venus-fragment.dtsi >> ssd-venus.dts
+    dtc -q -I dts -O dtb -o $v ssd-venus.dts
+    test "$(fdtget -t s $v /soc/video-codec@aa00000 compatible)" = qcom,sc8180x-venus
+    test "$(fdtget -t x $v /reserved-memory/video-region@96e00000 reg)" = "0 96e00000 0 500000"
+    ! fdtget $v /soc/video-codec@aa00000 iommus 2>/dev/null
+    ! fdtget $c /soc/video-codec@aa00000 compatible 2>/dev/null
   ''

@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/* Hardware video codec (Venus, "Iris1") for the Dell Inspiron 14 3420, as a
+ * fragment to append to the decompiled installed tree (no labels there, so
+ * nodes are referenced by path). Needs the kernel's "qcom,sc8180x-venus"
+ * support (drivers/media/platform/qcom/venus).
+ *
+ * Sources: ACPI \_SB.GPU0 (MMIO 0x0aa00000 + 0x200000, GIC INTID 206 =
+ * SPI 174), its PEP clock list (DSDT G4MD: mvsc/mvs0 core, iris ahb,
+ * gcc_video_axic/axi0), IORT (apps SMMU streams 0x2300, 0x2320, 0x2340 for
+ * the non-secure page table) and the vendor tree (sdmshrike-vidc.dtsi) for
+ * the resets and the firmware region.
+ *
+ * Differences from the SoC node (sc8180x.dtsi "venus"):
+ *  - no iommus: the apps SMMU is firmware-owned here. The video streams get
+ *    bypass entries (smmu-passthrough-video below), so DMA addresses are
+ *    physical addresses. The driver limits them to below 0xe0000000.
+ *  - no interconnects: the mmss_noc provider hangs when probed on this
+ *    machine (see default.nix), so the bus stays as firmware left it.
+ *  - the firmware (qcvss8180.mbn) comes from the Windows driver store, see
+ *    modules/dell-inspiron-14-3420/firmware.nix.
+ *
+ * State (2026-12-14): the same nodes were tested as a runtime overlay with
+ * out-of-tree builds of the driver: the firmware boots and H.264 decode is
+ * bit-exact. Not yet run as written here: the overlay also had a bypass
+ * entry for stream 0x1300 (the vendor tree's ID), had no required-opps (so
+ * no MMCX performance votes), and its memory region was not a registered
+ * reserved-memory node. This tree has not been booted.
+ *
+ * Firmware memory: 5 MiB at the vendor address, inside the block the UEFI
+ * memory map reserves (0x8b700000-0x9aafffff), clear of the ADSP
+ * (90800000 + 1c00000), the zap shader (98715000) and the CDSP (98900000).
+ */
+/ {
+	reserved-memory {
+		venus_mem: video-region@96e00000 {
+			reg = <0x0 0x96e00000 0x0 0x500000>;
+			no-map;
+		};
+	};
+};
+
+&{/soc} {
+	/* A second instance of the pass-through helper, so that this fragment
+	 * does not have to repeat the installed tree's stream list. It also
+	 * holds the multimedia NoC's "SF" translation unit powered, which the
+	 * video streams go through (GCC HLOS1_VOTE_MMNOC_MMU_TBU_SF_GDSC = 13).
+	 */
+	smmu-passthrough-video@15000000 {
+		compatible = "linux,qcom-fw-smmu-passthrough";
+		reg = <0 0x15000000 0 0x2000>;
+		/* <stream-id mask context-bank> */
+		qcom,streams = <0x2300 0x60 3>;
+		power-domains = <&{/soc/clock-controller@100000} 13>;
+	};
+
+	videocc: clock-controller@ab00000 {
+		compatible = "qcom,sc8180x-videocc", "qcom,sm8150-videocc";
+		reg = <0 0x0ab00000 0 0x10000>;
+		/* GCC_VIDEO_AHB_CLK, RPMH_CXO_CLK */
+		clocks = <&{/soc/clock-controller@100000} 250>,
+			 <&{/soc/rsc@18200000/clock-controller} 0>;
+		clock-names = "iface", "bi_tcxo";
+		/* SC8180X_MMCX, low_svs */
+		power-domains = <&{/soc/rsc@18200000/power-controller} 6>;
+		required-opps = <&{/soc/rsc@18200000/power-controller/opp-table/opp3}>;
+		#clock-cells = <1>;
+		#reset-cells = <1>;
+		#power-domain-cells = <1>;
+	};
+
+	video-codec@aa00000 {
+		compatible = "qcom,sc8180x-venus";
+		reg = <0 0x0aa00000 0 0xff000>;
+		interrupts = <0 174 4>;
+		/* VENUS_GDSC, VCODEC0_GDSC, SC8180X_MMCX */
+		power-domains = <&videocc 0>, <&videocc 1>,
+				<&{/soc/rsc@18200000/power-controller} 6>;
+		power-domain-names = "venus", "vcodec0", "mmcx";
+		operating-points-v2 = <&venus_opp_table>;
+
+		/* VIDEO_CC_MVSC_CORE_CLK, VIDEO_CC_IRIS_AHB_CLK, GCC_VIDEO_AXIC_CLK,
+		 * VIDEO_CC_MVS0_CORE_CLK, GCC_VIDEO_AXI0_CLK */
+		clocks = <&videocc 4>, <&videocc 0>,
+			 <&{/soc/clock-controller@100000} 227>,
+			 <&videocc 2>,
+			 <&{/soc/clock-controller@100000} 225>;
+		clock-names = "core", "iface", "bus", "vcodec0_core", "vcodec0_bus";
+
+		/* GCC_VIDEO_AXIC_CLK_BCR, VIDEO_CC_MVSC_CORE_CLK_BCR,
+		 * GCC_VIDEO_AXI0_CLK_BCR, GCC_VIDEO_AXI1_CLK_BCR */
+		resets = <&{/soc/clock-controller@100000} 41>, <&videocc 0>,
+			 <&{/soc/clock-controller@100000} 42>,
+			 <&{/soc/clock-controller@100000} 43>;
+		reset-names = "bus", "core", "vcodec0_bus", "vcodec1_bus";
+
+		memory-region = <&venus_mem>;
+		firmware-name = "qcom/sc8180x/DELL/3420/qcvss8180.mbn";
+
+		venus_opp_table: opp-table {
+			compatible = "operating-points-v2";
+
+			/* required-opps: rpmhpd low_svs, svs, svs_l1, nom, turbo */
+			opp-200000000 {
+				opp-hz = /bits/ 64 <200000000>;
+				required-opps = <&{/soc/rsc@18200000/power-controller/opp-table/opp3}>;
+			};
+			opp-240000000 {
+				opp-hz = /bits/ 64 <240000000>;
+				required-opps = <&{/soc/rsc@18200000/power-controller/opp-table/opp3}>;
+			};
+			opp-338000000 {
+				opp-hz = /bits/ 64 <338000000>;
+				required-opps = <&{/soc/rsc@18200000/power-controller/opp-table/opp4}>;
+			};
+			opp-365000000 {
+				opp-hz = /bits/ 64 <365000000>;
+				required-opps = <&{/soc/rsc@18200000/power-controller/opp-table/opp5}>;
+			};
+			opp-444000000 {
+				opp-hz = /bits/ 64 <444000000>;
+				required-opps = <&{/soc/rsc@18200000/power-controller/opp-table/opp6}>;
+			};
+			opp-533000000 {
+				opp-hz = /bits/ 64 <533000000>;
+				required-opps = <&{/soc/rsc@18200000/power-controller/opp-table/opp9}>;
+			};
+		};
+	};
+};
