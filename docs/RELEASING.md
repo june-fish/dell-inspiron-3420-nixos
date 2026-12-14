@@ -20,24 +20,24 @@ something on the first run ("If a release fails" below).
 ## When to cut a release
 
 A release is due when something a user of the image or of the hardware
-module would notice has changed, and the previous release is not brand new:
+module would notice has changed:
 
 | Changed since the last release | Release due |
 |---|---|
-| Kernel: the `linux` submodule pointer, `nix/kernel.nix` | once the last release is 7 days old |
-| Hardware support: `modules/`, `usb-test/` (device trees), `ucm/` | once the last release is 7 days old |
-| Image: `images/`, `nix/`, `flake.nix` | once the last release is 7 days old |
-| Only nixpkgs (`flake.lock`) | once the last release is 30 days old |
+| Kernel: the `linux` submodule pointer, `nix/kernel.nix` | at once (the next daily check) |
+| Hardware support: `modules/`, `usb-test/` (device trees), `ucm/` | at once (the next daily check) |
+| Image: `images/`, `nix/`, `flake.nix` | at once (the next daily check) |
+| Only nixpkgs (`flake.lock`) | once the last release is 7 days old |
 | Only `STATUS.md`, `docs/`, `README.md`, `tools/`, `.github/`, licences | no |
 | Nothing | no |
 | There is no release yet | yes |
 
-The 7 days keep a week of bring-up commits from turning into a week of
-releases; the 30 days give a monthly refresh of the userland when nothing
-else moved. Neither is a rule against releasing sooner: a fix for a broken
-release, or a piece of hardware that just started working, is a good reason
-to cut one by hand at any time. Docs, tools and CI never make a release due
-because the published image would be the same.
+Kernel, hardware and image changes are released by the next daily check,
+so the schedule makes at most one release a day; the 7 days give a weekly
+refresh of the userland when nothing else moved. A release can still be
+cut by hand at any time, for example right after a fix for a broken
+release. Docs, tools and CI never make a release due because the
+published image would be the same.
 
 `tools/release/due.sh` applies this table:
 
@@ -287,9 +287,9 @@ MAX_ASSET_BYTES=2000000 tools/release/pack.sh some-file test.img /tmp/pack-test
 
 `.github/workflows/release-check.yml` runs `due.sh` on `main` every day
 (06:23 UTC, or by hand: Actions, `Release check`, "Run workflow") and puts
-the report in the run's summary. `due.sh` enforces the gaps (7 days after
-the last release for kernel, hardware or image changes; 30 days for a
-nixpkgs bump alone), so a daily run does not mean daily releases.
+the report in the run's summary. A kernel, hardware or image change is
+due at once, so the check releases it the next morning (at most one a day);
+a nixpkgs bump alone waits until the last release is 7 days old.
 
 With the repository variable `AUTO_RELEASE` set to `true`, a due release is
 also cut automatically when the cause is a kernel or hardware change

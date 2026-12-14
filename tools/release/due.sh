@@ -8,9 +8,10 @@
 #                        [--today YYYY-MM-DD] [--outputs FILE] [--exit-code]
 #
 #   --min-days N   kernel/hardware/image changes make a release due once the
-#                  last one is at least N days old (default 7)
+#                  last one is at least N days old (default 0: at once, so the
+#                  daily check releases them the next morning)
 #   --lock-days N  a nixpkgs (flake.lock) bump alone makes one due after N
-#                  days (default 30)
+#                  days (default 7)
 #   --today DATE   pretend it is DATE (UTC), for the age and the version
 #   --outputs FILE append key=value lines (due, reason, last_tag,
 #                  next_version, ...) to FILE, e.g. "$GITHUB_OUTPUT"
@@ -23,8 +24,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/lib.sh"
 
 ref=HEAD
-min_days=7
-lock_days=30
+min_days=0
+lock_days=7
 today=
 outputs=
 exit_code=0
