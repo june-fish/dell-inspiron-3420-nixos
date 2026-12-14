@@ -172,10 +172,14 @@ entered):
 - **The panel's 3.3 V supply** (`VREG_LCM_3V3`, TLMM 130) is
   `regulator-always-on` in the display tree, a bring-up choice: the panel
   logic stays powered through every sleep. The only regulators switched off
-  on the way down are the touchscreen's two. Not yet measured; the test is
-  a tree without `regulator-always-on`/`regulator-boot-on` there and a
-  `drain.sh` run, after checking that the panel comes back from a power
-  cycle.
+  on the way down are the touchscreen's two. Tried on 2026-12-14 with a
+  one-time boot of a tree without `regulator-always-on` and
+  `regulator-boot-on` there: the panel is detected at probe after its power
+  cycle, the supply goes off with the panel on the way into sleep and comes
+  back on resume, and eDP is connected and enabled after two cycles with no
+  DRM errors (not looked at by eye). Without `regulator-boot-on` the
+  firmware framebuffer is dark from the regulator's probe until msm loads.
+  The drain with the supply off is not measured yet.
 - **The audio codec's clock** (`ln_bb_clk2`, four users, and the codec's
   `mclk`) and its 1.8 V supply stay on. The clock buffer keeps the crystal
   oscillator needed, so it would block XO shutdown once the rest allowed it.
