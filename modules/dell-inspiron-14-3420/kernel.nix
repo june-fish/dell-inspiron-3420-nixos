@@ -58,8 +58,9 @@ in
     # parameter; covers GL (kernel-allocated addresses), not Vulkan.
     "msm.gem_iova_align=65536"
     # Loaded by dell-gpu-firmware (firmware.nix) once the Windows-only
-    # firmware is in place.
-    "modprobe.blacklist=msm,qcom_q6v5_pas"
+    # firmware is in place. venus_core: the video codec, only present with
+    # the ssd-venus device tree; its probe fails for good without firmware.
+    "modprobe.blacklist=msm,qcom_q6v5_pas,venus_core"
     # Native display: msm scans out from CMA without the SMMU. 256M ran out
     # on a 4K monitor (USB-C to HDMI, 2026-12-10): each 3840x2160 scanout
     # buffer is 34 MB contiguous, allocations failed with 135 MB free

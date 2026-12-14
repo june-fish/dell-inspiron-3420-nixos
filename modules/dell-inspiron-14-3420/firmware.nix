@@ -91,7 +91,8 @@ lib.mkMerge [
     };
   })
 
-  # The zap shader and the ADSP image exist only in the Windows driver store.
+  # The zap shader, the video codec firmware and the ADSP image exist only in
+  # the Windows driver store.
   # Fetched from the Windows partition (read-only) at every boot; a copy is
   # kept in /var/lib/dell-firmware (never in the Nix store) and used when
   # Windows cannot be mounted (e.g. dirty after a resize, or a future Windows
@@ -138,7 +139,10 @@ lib.mkMerge [
           zap=$(find $repo -maxdepth 2 -ipath '*qcdx8180*' -name qcdxkmsuc8180.mbn | head -n 1)
           adsp=$(find $repo -maxdepth 2 -ipath '*qcsubsys_ext_adsp8180*' -name qcadsp8180.mbn | head -n 1)
           cdsp=$(find $repo -maxdepth 2 -ipath '*qcsubsys_ext_cdsp8180*' -name qccdsp8180.mbn | head -n 1)
+          # Video codec (Venus) firmware: same driver package as the zap shader.
+          vss=$(find $repo -maxdepth 2 -ipath '*qcdx8180*' -name qcvss8180.mbn | head -n 1)
           if [ -n "$zap" ]; then cp "$zap" "$d/"; fi
+          if [ -n "$vss" ]; then cp "$vss" "$d/"; fi
           if [ -n "$adsp" ]; then cp "$adsp" "$d/"; fi
           if [ -n "$cdsp" ]; then cp "$cdsp" "$d/"; fi
           umount /run/dell-win || true
@@ -146,7 +150,7 @@ lib.mkMerge [
           echo "Windows partition not usable"
         fi
         install -d -m 700 "$keep"
-        for f in qcdxkmsuc8180.mbn qcadsp8180.mbn qccdsp8180.mbn; do
+        for f in qcdxkmsuc8180.mbn qcadsp8180.mbn qccdsp8180.mbn qcvss8180.mbn; do
           if [ -e "$d/$f" ]; then
             cmp -s "$d/$f" "$keep/$f" || install -m 600 "$d/$f" "$keep/$f"
           elif [ -f "$keep/$f" ]; then
@@ -156,6 +160,11 @@ lib.mkMerge [
         if [ ! -e "$d/qcdxkmsuc8180.mbn" ]; then echo "qcdxkmsuc8180.mbn not found"; exit 0; fi
         echo -n /run/dell-fw > /sys/module/firmware_class/parameters/path
         modprobe msm
+        # The video codec waited for its firmware too (only with a device
+        # tree that has video-codec@aa00000).
+        if [ -e "$d/qcvss8180.mbn" ] && [ -e /proc/device-tree/soc/video-codec@aa00000 ]; then
+          modprobe venus-core || true
+        fi
         # Only does anything when the device tree enables remoteproc@17300000.
         if [ -e "$d/qcadsp8180.mbn" ]; then modprobe qcom_q6v5_pas || true; fi
       '';
