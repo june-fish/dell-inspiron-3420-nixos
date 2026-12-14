@@ -113,6 +113,22 @@ Ruled out since (each tried with one or more 30 s cycles, counters still 0):
 - **The compute DSP**: booted (`usb-test/cdsp`), it sleeps by itself
   (`qcom_stats/cdsp`), no change.
 
+- **Everything the apps DRV can vote, at once** (2026-12-14, 25 s cycles,
+  `rpmh_sleepset`): the ADSP stopped, every ARC rail at 0 in the sleep set
+  (`cx`, `mx`, `ebi`, `lcx`, `lmx`, `gfx`, `mss`, `mmcx`), the codec's clock
+  buffer (`lnbclka2`) off, and a sleep vote of 0 on the fifteen BCMs that
+  the interconnect driver does not know (MC1, MC2, SH1, SH4, SH5, SN5, SN6,
+  SN7, SN10, SN12, SN13, CO1, IP0, ALC, NU0), so that every BCM but QUP0
+  is 0. The cluster state is entered and the resume is healthy; the three
+  counters stay 0. So no single vote of the Linux DRV and no combination of
+  them is what holds CX up; the single-factor tests above were not hiding a
+  second blocker.
+  Leave **QUP0** alone: with a minimal wake vote on it the serial engines
+  misbehave after the resume (Bluetooth UART timeouts, I2C errors, a flaky
+  network), and with the ADSP stopped as well the cycle ended in a reset.
+  The firmware's vote on QUP0 is in use (its interconnect provider is not
+  enabled in this tree).
+
 That the RSC really runs its sleep and wake sequence in OS-initiated mode is
 shown indirectly: a wake-set vote that the AOP does not acknowledge (an LDO
 voltage it refuses) stalls the wake-up until the watchdog resets the machine;
@@ -146,6 +162,28 @@ resume). The sleep used somewhere between one and two percents, 0.9 to
 1.8 W. `drain.sh` now waits `SETTLE` seconds (20) after the resume before
 it takes the level, and reports both the tick-to-tick figure and the bounds
 from the level at resume.
+
+### What Linux itself leaves on in sleep
+
+Traced with the `clk` and `regulator` events over one cycle (enabled
+clocks and regulators before, minus what is switched off before s2idle is
+entered):
+
+- **The panel's 3.3 V supply** (`VREG_LCM_3V3`, TLMM 130) is
+  `regulator-always-on` in the display tree, a bring-up choice: the panel
+  logic stays powered through every sleep. The only regulators switched off
+  on the way down are the touchscreen's two. Not yet measured; the test is
+  a tree without `regulator-always-on`/`regulator-boot-on` there and a
+  `drain.sh` run, after checking that the panel comes back from a power
+  cycle.
+- **The audio codec's clock** (`ln_bb_clk2`, four users, and the codec's
+  `mclk`) and its 1.8 V supply stay on. The clock buffer keeps the crystal
+  oscillator needed, so it would block XO shutdown once the rest allowed it.
+- Every other clock Linux had enabled is off by then (`bi_tcxo` included:
+  `xo.lvl` gets an active vote of 0). The USB controllers have no
+  `wakeup-source`, so by the source dwc3 shuts their PHYs down (not checked
+  on the rails); their LDOs are always-on
+  rails without load.
 
 Things that reset the machine and are not worth repeating: reading a clock
 controller's whole `registers` file in regmap debugfs (`af00000`); an
