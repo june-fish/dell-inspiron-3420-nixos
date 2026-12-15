@@ -109,7 +109,7 @@ tree.
 
 ## Local kernel patches (`linux/`, branch `dellimg`)
 
-QSEECOM allow-list entry, msm dumb buffers sized for freedreno's row alignment, I2C GENI `no_dma`, rpmhpd keeps boot votes with
+QSEECOM allow-list entry, msm dumb buffers sized for freedreno's row alignment, rpmhpd keeps boot votes with
 `pd_ignore_unused`, firmware-SMMU pass-through helper, UCSI registration
 retry, `qcom_wdt.early_enable`, eGPIO ownership for TLMM 155-174 (Bluetooth enable; upstream candidate). Embedded controller driver (`drivers/platform/arm64/dell-inspiron-3420-ec.c`). Speakers (2026-12-11): qcom-rpmh-regulator sends enable votes only to
 VRM resources that cmd-db marks as on/off-only (aux class 2: here smpc8, ldoc1,

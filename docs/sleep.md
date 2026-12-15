@@ -87,9 +87,13 @@ What was found on the way there, in the order it matters:
 3. **The PMIC interrupt goes through the PDC** (pin 1 = GIC SPI 481), so that
    the RTC alarm and the power key can wake the SoC once it does sleep.
 4. **`pd_ignore_unused` kept CX and MX at their top corner in the sleep set.**
-   The kernel now releases that clamp in the sleep set
-   (`rpmhpd.sleep_release`, on by default): the sleep TCS carries `cx.lvl` 0
-   and `mx.lvl` 0, the wake TCS the top corner.
+   The kernel now releases that clamp in the sleep set: the sleep TCS
+   carries `cx.lvl` 0 and `mx.lvl` 0, the wake TCS the top corner. (Four
+   90 minute `drain.sh` runs on 2026-12-13 showed no difference between
+   the release and the clamp put back with `rpmh_sleepset`: 0.85 and
+   0.89 W against 0.89 W, every run the same four gauge percents between
+   its ticks. The switch the kernel had for it, `rpmhpd.sleep_release`,
+   is gone.)
 5. **The NVMe link's bus votes were in the sleep set too** (interconnect tag
    0 on the ECAM host): DDR and bus BCMs stayed voted while asleep. They are
    tag 3 (active only) now, and every BCM vote in the sleep TCS is 0.
