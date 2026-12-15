@@ -548,6 +548,11 @@ pkgs.runCommand "dell-usb-test-dtb"
     test "$(fdtget -t u $c $d/displayport-controller@ae9a000/ports/port@1/endpoint data-lanes)" = "0 1"
     test "$(fdtget -t s $c /regulator-edp-3p3 regulator-name)" = VREG_LCM_3V3
     fdtget $c /backlight phandle >/dev/null
+    # The panel supply is switched in suspend, and the firmware framebuffer
+    # holds it from boot until msm takes over.
+    ! fdtget $c /regulator-edp-3p3 regulator-always-on 2>/dev/null
+    fdtget $c /regulator-edp-3p3 regulator-boot-on >/dev/null
+    test "$(fdtget -t x $c /chosen/framebuffer@80600000 panel-supply)" = "$(fdtget -t x $c /regulator-edp-3p3 phandle)"
     # Display on the ADSP tree: the display as in stage 2, the ADSP as in the
     # ADSP tree.
     c=$out/sc8180xp-dell-adsp-display.dtb

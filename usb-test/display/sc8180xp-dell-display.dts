@@ -49,6 +49,34 @@
 #include "sc8180xp-dell-dispcc.dts"
 
 / {
+	/* The firmware's framebuffer (UEFI GOP): 1920x1080 XRGB8888, stride
+	 * 7680, at 0x80600000 inside the 0x80600000-0x829fffff block the
+	 * firmware reserves (live /proc/iomem: BOOTFB 80600000-80de8fff).
+	 * Declared here only to give it the panel supply: simpledrm enables
+	 * every *-supply of its node, so the panel stays lit from boot until
+	 * msm takes the display over (and removes simpledrm), also on systems
+	 * where msm never loads. Without a holder, the regulator core switches
+	 * the unclaimed boot-on supply off 30 s after boot, 12 s before msm
+	 * comes up (2026-12-15). With this node the kernel uses it instead
+	 * of the one sysfb builds from the EFI screen info (drivers/of/
+	 * platform.c, sysfb_disable).
+	 */
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		framebuffer@80600000 {
+			compatible = "simple-framebuffer";
+			reg = <0x0 0x80600000 0x0 0x7e9000>;
+			width = <1920>;
+			height = <1080>;
+			stride = <7680>;
+			format = "x8r8g8b8";
+			panel-supply = <&vreg_lcm_3v3>;
+		};
+	};
+
 	/* Add a label to the stand-alone backlight of the PMIC tree so the
 	 * panel can reference it. Side effect (pwm_bl.c,
 	 * pwm_backlight_initial_power_state): a backlight that has a phandle
@@ -62,13 +90,13 @@
 	 * (up), drive 7 (16 mA); line 3812 drives it low for display-off.
 	 * Same pin as VREG_LCM_3V3 in sc8180x-primus.dts (line 187).
 	 *
-	 * regulator-always-on is deliberate for bring-up:
-	 *  - without it the regulator core switches an unclaimed boot-on
-	 *    regulator off 30 s after boot, which would cut the panel under
-	 *    the firmware framebuffer whenever msm is not loaded;
-	 *  - panel-edp would otherwise power-cycle the panel at probe.
-	 * The panel is never powered down by Linux in this tree. Drop the
-	 * property once the display is known to come back from a power cycle.
+	 * regulator-boot-on keeps the panel lit from the firmware framebuffer
+	 * until panel-edp claims the supply (without it the regulator probe
+	 * drives the pin low and the screen stays dark until msm loads, about
+	 * 40 s). It is no longer always-on: panel-edp now switches the supply
+	 * off with the panel in suspend, which cut s2idle power from about
+	 * 0.9 W to about 0.25 W in a 90 minute drain run (2026-12-14).
+	 * The firmware framebuffer node in /chosen holds it until then.
 	 */
 	vreg_lcm_3v3: regulator-edp-3p3 {
 		compatible = "regulator-fixed";
@@ -83,7 +111,6 @@
 		pinctrl-names = "default";
 
 		regulator-boot-on;
-		regulator-always-on;
 	};
 };
 

@@ -169,17 +169,31 @@ Traced with the `clk` and `regulator` events over one cycle (enabled
 clocks and regulators before, minus what is switched off before s2idle is
 entered):
 
-- **The panel's 3.3 V supply** (`VREG_LCM_3V3`, TLMM 130) is
+- **The panel's 3.3 V supply** (`VREG_LCM_3V3`, TLMM 130) was
   `regulator-always-on` in the display tree, a bring-up choice: the panel
-  logic stays powered through every sleep. The only regulators switched off
-  on the way down are the touchscreen's two. Tried on 2026-12-14 with a
-  one-time boot of a tree without `regulator-always-on` and
-  `regulator-boot-on` there: the panel is detected at probe after its power
-  cycle, the supply goes off with the panel on the way into sleep and comes
-  back on resume, and eDP is connected and enabled after two cycles with no
-  DRM errors (not looked at by eye). Without `regulator-boot-on` the
-  firmware framebuffer is dark from the regulator's probe until msm loads.
-  The drain with the supply off is not measured yet.
+  logic stayed powered through every sleep. It is not any more
+  (2026-12-15): panel-edp switches it off with the panel on the way into
+  sleep and back on at resume, and the panel comes back from the power
+  cycle. One 90 minute `drain.sh` run with the supply off measured
+  **0.25 W asleep** (0.374 Wh over 5400 s, 2026-12-14), against 0.86 to
+  0.97 W for the same run with it on (2026-12-13/14). The run was a single
+  one started near full charge and a percent is about 0.35 Wh, so the
+  figure is rough, but the whole tick-to-tick energy halved as well.
+  Keeping the firmware framebuffer lit until msm takes over needed more
+  than `regulator-boot-on`: the regulator core switches an unclaimed
+  boot-on supply off 30 s after boot, and msm only loads at about 42 s (it
+  waits for the GPU firmware), so the screen went dark in between. The
+  display tree now declares the firmware framebuffer in `/chosen`
+  (`simple-framebuffer` at 0x80600000) with the supply as `panel-supply`;
+  simpledrm holds it from boot and lets go when msm removes it. Checked by
+  eye on 2026-12-15: the screen stays lit through boot, and two cycles
+  switched the supply off and on again.
+  Separate and older: with msm kept from loading at all
+  (`systemd.mask=dell-gpu-firmware.service`), the screen goes dark about
+  30 s after boot with the supply still on and the backlight on, in the
+  old tree (supply always-on) as well. Not found yet; something under the
+  firmware's display pipeline is dropped then. It only matters on a
+  system where the GPU firmware cannot be fetched.
 - **The audio codec's clock** (`ln_bb_clk2`, four users, and the codec's
   `mclk`) and its 1.8 V supply stay on. The clock buffer keeps the crystal
   oscillator needed, so it would block XO shutdown once the rest allowed it.
