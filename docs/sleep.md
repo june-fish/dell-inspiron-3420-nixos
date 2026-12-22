@@ -133,6 +133,16 @@ Ruled out since (each tried with one or more 30 s cycles, counters still 0):
   The firmware's vote on QUP0 is in use (its interconnect provider is not
   enabled in this tree).
 
+- **Not ruled out: the multimedia bus votes** (2026-12-22). The list of
+  BCMs above missed MM0 and MM2: the interconnect driver knows them, but
+  their provider (`mmss_noc`) is disabled in the installed tree, so Linux
+  never writes them and the firmware's vote for the display's bus clock
+  (MM0) stays in place asleep. On the venus tree, which enables the
+  provider and lets the display driver vote, one 30 s cycle showed the
+  `ddr` counter move for the first time (14 entries, about 27 s); `cxsd`
+  and `aosd` stayed 0. The same cycle on the installed tree right after:
+  `ddr` 0. One cycle each; the drain has not been measured.
+
 That the RSC really runs its sleep and wake sequence in OS-initiated mode is
 shown indirectly: a wake-set vote that the AOP does not acknowledge (an LDO
 voltage it refuses) stalls the wake-up until the watchdog resets the machine;

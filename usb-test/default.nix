@@ -806,8 +806,11 @@ pkgs.runCommand "dell-usb-test-dtb"
     test "$(fdtget -t s $c /soc/system-cache-controller@9200000 compatible)" = qcom,sc8180x-llcc
     fdtget $c /cpus/cpu@400 interconnects >/dev/null
     fdtget $c /cpus/cpu@0 operating-points-v2 >/dev/null
-    # Interconnect providers: eight of the ten boot (qup-virt and mmss_noc,
-    # 1740000, hang) and with them Linux's bus votes drop to the minimum:
+    # Interconnect providers: eight of the ten are on (qup-virt and mmss_noc,
+    # 1740000, hang the machine when nothing votes for what they carry: the
+    # serial engines, the display; the venus tree below enables mmss_noc
+    # together with the display's votes) and with them Linux's bus votes
+    # drop to the minimum:
     # 3.60 -> 3.20 W idle on battery (2026-10-17). The ECAM NVMe host votes
     # for its own path (kernel patch); display, USB, Wi-Fi unaffected.
     for node in /interconnect-mc-virt /interconnect-camnoc-virt \
@@ -838,5 +841,16 @@ pkgs.runCommand "dell-usb-test-dtb"
     test "$(fdtget -t s $v /soc/video-codec@aa00000 compatible)" = qcom,sc8180x-venus
     test "$(fdtget -t x $v /reserved-memory/video-region@96e00000 reg)" = "0 96e00000 0 500000"
     ! fdtget $v /soc/video-codec@aa00000 iommus 2>/dev/null
+    # The codec's bus votes need the multimedia NoC, and that provider needs
+    # the display's votes (see the fragment). All of them active-only (tag 3).
+    test "$(fdtget -t s $v /soc/interconnect@1740000 status)" = okay
+    test "$(fdtget -t s $v /soc/video-codec@aa00000 interconnect-names)" = "video-mem cpu-cfg"
+    test "$(fdtget -t s $v /soc/display-subsystem@ae00000 interconnect-names)" = "mdp0-mem mdp1-mem cpu-cfg"
+    test "$(fdtget -t u $v /soc/video-codec@aa00000 interconnects | awk '{print $2, $3, $5, $6, $8, $9, $11, $12}')" = "7 3 1 3 0 3 54 3"
+    test "$(fdtget -t u $v /soc/display-subsystem@ae00000 interconnects | awk '{print $2, $3, $5, $6, $8, $9, $11, $12, $14, $15, $17, $18}')" = "4 3 1 3 5 3 1 3 0 3 17 3"
+    ! fdtget $c /soc/display-subsystem@ae00000 interconnects 2>/dev/null
+    # No 240 MHz operating point: HEVC decodes corrupt at that rate.
+    ! fdtget $v /soc/video-codec@aa00000/opp-table/opp-240000000 opp-hz 2>/dev/null
+    fdtget $v /soc/video-codec@aa00000/opp-table/opp-338000000 opp-hz >/dev/null
     ! fdtget $c /soc/video-codec@aa00000 compatible 2>/dev/null
   ''

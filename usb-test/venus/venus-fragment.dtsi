@@ -14,8 +14,19 @@
  *  - no iommus: the apps SMMU is firmware-owned here. The video streams get
  *    bypass entries (smmu-passthrough-video below), so DMA addresses are
  *    physical addresses. The driver limits them to below 0xe0000000.
- *  - no interconnects: the mmss_noc provider hangs when probed on this
- *    machine (see default.nix), so the bus stays as firmware left it.
+ *  - interconnects with tag 3 (QCOM_ICC_TAG_ACTIVE_ONLY), like the NVMe
+ *    host: nothing of it may stay voted in the sleep set.
+ *
+ * The codec's memory path starts at the multimedia NoC (mmss_noc), which
+ * the installed tree leaves disabled. That provider is safe only when the
+ * display votes for its own path through it: its bus clocks (BCMs MM0,
+ * MM2) are not kept alive, so once every interconnect consumer has probed
+ * the unclaimed ones are voted to 0, and without the display's vote that
+ * stops the bus the MDP is scanning the picture out through. So this
+ * fragment enables the provider and gives the display back its upstream
+ * paths (the display board files delete them), again with tag 3.
+ * Until both the display driver and the codec driver have bound, every
+ * provider keeps the votes the firmware left.
  *  - the firmware (qcvss8180.mbn) comes from the Windows driver store, see
  *    modules/dell-inspiron-14-3420/firmware.nix.
  *
@@ -86,6 +97,12 @@
 			 <&{/soc/clock-controller@100000} 225>;
 		clock-names = "core", "iface", "bus", "vcodec0_core", "vcodec0_bus";
 
+		/* mmss_noc MASTER_VIDEO_P0 -> mc_virt SLAVE_EBI_CH0,
+		 * gem_noc MASTER_AMPSS_M0 -> config_noc SLAVE_VENUS_CFG */
+		interconnects = <&{/soc/interconnect@1740000} 7 3 &{/interconnect-mc-virt} 1 3>,
+				<&{/soc/interconnect@9680000} 0 3 &{/soc/interconnect@1500000} 54 3>;
+		interconnect-names = "video-mem", "cpu-cfg";
+
 		/* GCC_VIDEO_AXIC_CLK_BCR, VIDEO_CC_MVSC_CORE_CLK_BCR,
 		 * GCC_VIDEO_AXI0_CLK_BCR, GCC_VIDEO_AXI1_CLK_BCR */
 		resets = <&{/soc/clock-controller@100000} 41>, <&videocc 0>,
@@ -99,13 +116,14 @@
 		venus_opp_table: opp-table {
 			compatible = "operating-points-v2";
 
-			/* required-opps: rpmhpd low_svs, svs, svs_l1, nom, turbo */
+			/* required-opps: rpmhpd low_svs, svs, svs_l1, nom, turbo.
+			 * No 240 MHz point (the SoC node has one, at low_svs): at
+			 * that rate HEVC decodes come out with corrupt frames in
+			 * about one run in four, 1080p and 2160p alike, while 200
+			 * MHz and every rate from 338 MHz up are clean (2026-12-22,
+			 * over 130 runs each way). 2160p30 used to pick it. */
 			opp-200000000 {
 				opp-hz = /bits/ 64 <200000000>;
-				required-opps = <&{/soc/rsc@18200000/power-controller/opp-table/opp3}>;
-			};
-			opp-240000000 {
-				opp-hz = /bits/ 64 <240000000>;
 				required-opps = <&{/soc/rsc@18200000/power-controller/opp-table/opp3}>;
 			};
 			opp-338000000 {
@@ -126,4 +144,17 @@
 			};
 		};
 	};
+};
+
+&{/soc/interconnect@1740000} {
+	status = "okay";
+};
+
+/* mmss_noc MASTER_MDP_PORT0 / MASTER_MDP_PORT1 -> mc_virt SLAVE_EBI_CH0,
+ * gem_noc MASTER_AMPSS_M0 -> config_noc SLAVE_DISPLAY_CFG (as sc8180x.dtsi) */
+&{/soc/display-subsystem@ae00000} {
+	interconnects = <&{/soc/interconnect@1740000} 4 3 &{/interconnect-mc-virt} 1 3>,
+			<&{/soc/interconnect@1740000} 5 3 &{/interconnect-mc-virt} 1 3>,
+			<&{/soc/interconnect@9680000} 0 3 &{/soc/interconnect@1500000} 17 3>;
+	interconnect-names = "mdp0-mem", "mdp1-mem", "cpu-cfg";
 };
