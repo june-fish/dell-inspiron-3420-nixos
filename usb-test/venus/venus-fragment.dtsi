@@ -17,18 +17,16 @@
  *  - interconnects with tag 3 (QCOM_ICC_TAG_ACTIVE_ONLY), like the NVMe
  *    host: nothing of it may stay voted in the sleep set.
  *
- * The codec's memory path starts at the multimedia NoC (mmss_noc), which
- * the installed tree leaves disabled. That provider is safe only when the
- * display votes for its own path through it: its bus clocks (BCMs MM0,
- * MM2) are not kept alive, so once every interconnect consumer has probed
- * the unclaimed ones are voted to 0, and without the display's vote that
- * stops the bus the MDP is scanning the picture out through. So this
- * fragment enables the provider and gives the display back its upstream
- * paths (the display board files delete them), again with tag 3.
- * Until both the display driver and the codec driver have bound, every
- * provider keeps the votes the firmware left.
  *  - the firmware (qcvss8180.mbn) comes from the Windows driver store, see
  *    modules/dell-inspiron-14-3420/firmware.nix.
+ *
+ * The codec's memory path starts at the multimedia NoC (mmss_noc). The
+ * installed tree enables that provider together with the display's own
+ * paths through it (display/sc8180xp-dell-display-icc.dtsi says why the
+ * two must come together), so this fragment only adds the codec's paths.
+ * Until the display driver and the codec driver have both bound, every
+ * interconnect provider keeps the votes the firmware left: with this tree
+ * that also needs the codec firmware to be in place.
  *
  * State (2026-12-14): the same nodes were tested as a runtime overlay with
  * out-of-tree builds of the driver: the firmware boots and H.264 decode is
@@ -144,17 +142,4 @@
 			};
 		};
 	};
-};
-
-&{/soc/interconnect@1740000} {
-	status = "okay";
-};
-
-/* mmss_noc MASTER_MDP_PORT0 / MASTER_MDP_PORT1 -> mc_virt SLAVE_EBI_CH0,
- * gem_noc MASTER_AMPSS_M0 -> config_noc SLAVE_DISPLAY_CFG (as sc8180x.dtsi) */
-&{/soc/display-subsystem@ae00000} {
-	interconnects = <&{/soc/interconnect@1740000} 4 3 &{/interconnect-mc-virt} 1 3>,
-			<&{/soc/interconnect@1740000} 5 3 &{/interconnect-mc-virt} 1 3>,
-			<&{/soc/interconnect@9680000} 0 3 &{/soc/interconnect@1500000} 17 3>;
-	interconnect-names = "mdp0-mem", "mdp1-mem", "cpu-cfg";
 };

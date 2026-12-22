@@ -59,7 +59,8 @@ PM -0.27 W, udevd loop fixed. Core idle states: no measurable change.
 Older breakdown:
 ASPM -1.1 W, USB runtime PM -0.27 W (one idle port), display pipeline 0.7 W
 when on, backlight up to 1.5 W, Wi-Fi about 0.25 W. Core idle states: no
-change. Interconnects: 8 of 10 providers work (NVMe needs the new ECAM vote);
+change. Interconnects: 9 of 10 providers work (NVMe needs the new ECAM vote,
+the multimedia one the display's paths);
 saving not yet measured. Unused clocks: dropping clk_ignore_unused hangs early.
 
 ## What is on the USB stick

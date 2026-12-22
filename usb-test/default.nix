@@ -789,6 +789,9 @@ pkgs.runCommand "dell-usb-test-dtb"
     cat ${./touch}/sc8180xp-dell-touch.dtsi >> ssd.dts
     # Embedded controller on its own I2C bus (usb-test/ec, ACPI \_SB.IC10).
     cat ${./ec}/sc8180xp-dell-ec.dtsi >> ssd.dts
+    # The display's interconnect paths (usb-test/display); the provider they
+    # need, mmss_noc, is enabled with the others below.
+    cat ${./display}/sc8180xp-dell-display-icc.dtsi >> ssd.dts
     dtc -q -I dts -O dtb -o $c ssd.dts
     test "$(fdtget -t s $c /soc/geniqup@8c0000/i2c@884000 status)" = okay
     ! fdtget $c /soc/geniqup@8c0000/i2c@884000 interconnects 2>/dev/null
@@ -806,20 +809,36 @@ pkgs.runCommand "dell-usb-test-dtb"
     test "$(fdtget -t s $c /soc/system-cache-controller@9200000 compatible)" = qcom,sc8180x-llcc
     fdtget $c /cpus/cpu@400 interconnects >/dev/null
     fdtget $c /cpus/cpu@0 operating-points-v2 >/dev/null
-    # Interconnect providers: eight of the ten are on (qup-virt and mmss_noc,
-    # 1740000, hang the machine when nothing votes for what they carry: the
-    # serial engines, the display; the venus tree below enables mmss_noc
-    # together with the display's votes) and with them Linux's bus votes
-    # drop to the minimum:
-    # 3.60 -> 3.20 W idle on battery (2026-10-17). The ECAM NVMe host votes
-    # for its own path (kernel patch); display, USB, Wi-Fi unaffected.
+    # Interconnect providers: nine of the ten are on, and with them Linux's
+    # bus votes drop to the minimum: 3.60 -> 3.20 W idle on battery
+    # (2026-10-17, with eight). The ECAM NVMe host votes for its own path
+    # (kernel patch); display, USB, Wi-Fi unaffected.
+    # qup-virt stays off: it hangs the machine when nothing votes for the
+    # serial engines it carries. mmss_noc (1740000) did the same for the
+    # display until the display got its paths back (the fragment appended
+    # above, display/sc8180xp-dell-display-icc.dtsi): provider and paths
+    # only ever together, every endpoint active-only (tag 3).
     for node in /interconnect-mc-virt /interconnect-camnoc-virt \
                 /soc/interconnect@1500000 /soc/interconnect@1620000 /soc/interconnect@16e0000 \
-                /soc/interconnect@1700000 /soc/interconnect@1720000 /soc/interconnect@9680000 \
-                /soc/rsc@18200000/bcm-voter; do
+                /soc/interconnect@1700000 /soc/interconnect@1720000 /soc/interconnect@1740000 \
+                /soc/interconnect@9680000 /soc/rsc@18200000/bcm-voter; do
       fdtput -t s $c "$node" status okay
     done
-    test "$(fdtget -t s $c /soc/interconnect@1740000 status)" = disabled
+    test "$(fdtget -t s $c /soc/interconnect@1740000 status)" = okay
+    test "$(fdtget -t s $c /soc/display-subsystem@ae00000 interconnect-names)" = "mdp0-mem mdp1-mem cpu-cfg"
+    icc_cells() { fdtget -t u $1 $2 interconnects | awk '{for (i = 2; i <= NF; i += 3) printf "%s%s %s", (i > 2 ? " " : ""), $i, $(i + 1); print ""}'; }
+    test "$(icc_cells $c /soc/display-subsystem@ae00000)" = "4 3 1 3 5 3 1 3 0 3 17 3"
+    # The display's first two paths start at mmss_noc and end at mc_virt.
+    test "$(fdtget -t x $c /soc/display-subsystem@ae00000 interconnects | cut -d' ' -f1)" = "$(fdtget -t x $c /soc/interconnect@1740000 phandle)"
+    test "$(fdtget -t x $c /soc/display-subsystem@ae00000 interconnects | cut -d' ' -f4)" = "$(fdtget -t x $c /interconnect-mc-virt phandle)"
+    # No consumer of an enabled provider may vote in the sleep set (tag 0).
+    for n in /pcie-ecam@70000000 /soc/display-subsystem@ae00000; do
+      ! icc_cells $c $n | tr ' ' '\n' | awk 'NR % 2 == 0' | grep -qv '^3$'
+    done
+    # The tree it is built from keeps the display without paths and the
+    # provider off.
+    ! fdtget $out/sc8180xp-dell-typec-audio.dtb /soc/display-subsystem@ae00000 interconnects 2>/dev/null
+    test "$(fdtget -t s $out/sc8180xp-dell-typec-audio.dtb /soc/interconnect@1740000 status)" = disabled
     test "$(fdtget -t s $c /interconnect-qup-virt status)" = disabled
     test "$(fdtget -t s $c /pcie-ecam@70000000 compatible)" = snps,dw-pcie-ecam-rp
     test "$(fdtget -t s $c /soc/pcie@1c18000 status)" = disabled
@@ -841,14 +860,13 @@ pkgs.runCommand "dell-usb-test-dtb"
     test "$(fdtget -t s $v /soc/video-codec@aa00000 compatible)" = qcom,sc8180x-venus
     test "$(fdtget -t x $v /reserved-memory/video-region@96e00000 reg)" = "0 96e00000 0 500000"
     ! fdtget $v /soc/video-codec@aa00000 iommus 2>/dev/null
-    # The codec's bus votes need the multimedia NoC, and that provider needs
-    # the display's votes (see the fragment). All of them active-only (tag 3).
+    # The codec's bus votes, active-only (tag 3) too. The provider they
+    # start at and the display's paths come with the installed tree.
     test "$(fdtget -t s $v /soc/interconnect@1740000 status)" = okay
     test "$(fdtget -t s $v /soc/video-codec@aa00000 interconnect-names)" = "video-mem cpu-cfg"
+    test "$(icc_cells $v /soc/video-codec@aa00000)" = "7 3 1 3 0 3 54 3"
     test "$(fdtget -t s $v /soc/display-subsystem@ae00000 interconnect-names)" = "mdp0-mem mdp1-mem cpu-cfg"
-    test "$(fdtget -t u $v /soc/video-codec@aa00000 interconnects | awk '{print $2, $3, $5, $6, $8, $9, $11, $12}')" = "7 3 1 3 0 3 54 3"
-    test "$(fdtget -t u $v /soc/display-subsystem@ae00000 interconnects | awk '{print $2, $3, $5, $6, $8, $9, $11, $12, $14, $15, $17, $18}')" = "4 3 1 3 5 3 1 3 0 3 17 3"
-    ! fdtget $c /soc/display-subsystem@ae00000 interconnects 2>/dev/null
+    test "$(icc_cells $v /soc/display-subsystem@ae00000)" = "$(icc_cells $c /soc/display-subsystem@ae00000)"
     # No 240 MHz operating point: HEVC decodes corrupt at that rate.
     ! fdtget $v /soc/video-codec@aa00000/opp-table/opp-240000000 opp-hz 2>/dev/null
     fdtget $v /soc/video-codec@aa00000/opp-table/opp-338000000 opp-hz >/dev/null
