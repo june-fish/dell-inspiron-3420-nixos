@@ -115,8 +115,9 @@
 			compatible = "operating-points-v2";
 
 			/* required-opps: rpmhpd low_svs, svs, svs_l1, nom, turbo.
-			 * No 240 MHz point (the SoC node has one, at low_svs): at
-			 * that rate HEVC decodes come out with corrupt frames in
+			 * No 240 MHz point (the kernel's SoC node had one, at
+			 * low_svs, until dellimg-7.4-clean-v6 dropped it): at that
+			 * rate HEVC decodes come out with corrupt frames in
 			 * about one run in four, 1080p and 2160p alike, while 200
 			 * MHz and every rate from 338 MHz up are clean (2026-12-22,
 			 * over 130 runs each way). 2160p30 used to pick it. */
