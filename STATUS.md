@@ -32,7 +32,7 @@ Updated 2026-12-12.
 | Audio | Headphones + jack detection work; internal mics work; **speakers silent, under investigation** | WCD9340 codec over SLIMbus. Headphones verified by ear (2026-10-17/18): clean at normal volume (a half-seated plug trips the HPH over-current comparator and crackles). Jack insertion/removal detected, impedance measured (32 ohm) after the kernel fix for the MBHC ADC registers; a 3-pole plug is still reported as a headset. TLMM 125 = ground/mic swap switch, driven by the codec driver (`us-euro-gpios`). DMIC0/1 record real sound. Speakers: two WSA8815 on the codec's SoundWire master (unique ID 3 on codec GPIO 2, ID 4 on codec GPIO 1), supplied by L14E, which is an on/off-only RPMh resource here and was never switched on from Linux until the kernel learned to send it enable votes only. Both amplifiers attach and their status registers show a test tone playing, but nothing is audible (listening test 2026-12-12): silent, under investigation. UCM device `Speaker`, chosen when the jack is empty; the level is held down (digital -12 dB against the amplifier driver's fixed +12 dB) because Linux has no speaker protection. The codec's SoundWire controller does not restart from a clock stop; the kernel resets it instead. |
 | Camera | Works | USB UVC `0c45:6739` "Integrated_Webcam_FHD": 1080p30 MJPEG, YUYV up to 1080p5; PipeWire lists it (V4L2 and libcamera) |
 | Watchdog | Works | hung test boots reset themselves; test boots without network reboot after ~4 min |
-| Suspend | s2idle works through systemd undocked and docked (2026-10-23), **dock monitor kept across sleep**; closing the lid is ignored for now (2026-12-12), battery drain in sleep is being worked on: about 0.25 W asleep with the panel supply switched off in sleep (one run, 2026-12-14; 1.67 W before any sleep work) | The display GDSC is kept on through sleep (`core.sleep_keep_on=mdss_gdsc`): powering it off under a live DP alt-mode link hung every sleep. GNOME idle suspend stays off |
+| Suspend | s2idle works through systemd undocked and docked (2026-10-23), **dock monitor kept across sleep**; closing the lid is ignored for now (2026-12-12), battery drain in sleep is being worked on: about 0.20 W asleep (four runs overnight, 2026-12-23: 0.190 to 0.198 W) with the panel supply switched off in sleep and the display's bus votes dropped in sleep (0.23 W before that, 1.67 W before any sleep work) | The display GDSC is kept on through sleep (`core.sleep_keep_on=mdss_gdsc`): powering it off under a live DP alt-mode link hung every sleep. GNOME idle suspend stays off |
 | ZFS | Works (tested), not used | pinned OpenZFS commit, see `images/zfs-master.nix`; the SSD install uses btrfs |
 | Install to SSD | Done (2026-10-15) | NixOS + GNOME on btrfs (p10: `@`, `@home`, `@var`, `@nix`), GRUB on DELLBOOT (p9), Windows shrunk to 52 GiB and still in the boot menu |
 
@@ -50,8 +50,10 @@ tailscaled ~27/s. Cluster idle: upstream's cluster states are OS-initiated
 requests (the firmware rejects them in platform-coordinated mode). The
 installed tree uses OS-initiated mode with the PSCI power domains; the
 cluster states are entered in s2idle. The SoC's own sleep states (AOSS, CX)
-are still not reached; sleep is down to about 0.25 W all the same, mostly
-from switching off what Linux left on (the panel supply): docs/sleep.md.
+are still not reached; sleep is down to about 0.20 W all the same, mostly
+from switching off what Linux left on (the panel supply) and dropping the
+display's bus votes in sleep, which lets DDR enter its low-power state:
+docs/sleep.md.
 
 About 3.2 W at the login screen (from 4.4-4.7 W on 2026-10-15): ASPM -1.1 W,
 interconnect providers -0.4 W (on by default since 2026-10-17), USB runtime

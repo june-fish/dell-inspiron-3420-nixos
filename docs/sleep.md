@@ -133,17 +133,31 @@ Ruled out since (each tried with one or more 30 s cycles, counters still 0):
   The firmware's vote on QUP0 is in use (its interconnect provider is not
   enabled in this tree).
 
-- **Not ruled out: the multimedia bus votes** (2026-12-22). The list of
+- **Found: the multimedia bus votes** (2026-12-22/24). The list of
   BCMs above missed MM0 and MM2: the interconnect driver knows them, but
   their provider (`mmss_noc`) was disabled in the installed tree, so Linux
   never wrote them and the firmware's vote for the display's bus clock
-  (MM0) stayed in place asleep. On a tree that enables the provider and
-  lets the display driver vote, one 30 s cycle showed the `ddr` counter
-  move for the first time (14 entries, about 27 s); `cxsd` and `aosd`
-  stayed 0. The same cycle on the installed tree right after: `ddr` 0.
-  One cycle each. The installed tree has the provider and the display's
-  paths since (`usb-test/display/sc8180xp-dell-display-icc.dtsi`); the
-  drain with them has not been measured.
+  (MM0) stayed in place asleep. The installed tree has the provider and
+  the display's paths since (`usb-test/display/sc8180xp-dell-display-icc.dtsi`):
+  the display driver's vote replaces the firmware's and goes to 0 when the
+  display suspends. With that the `ddr` counter moves in every cycle, for
+  nearly the whole sleep; `cxsd` and `aosd` still read 0.
+  Overnight `drain.sh` series on battery, the same four runs each night
+  (90 min, then three of 3 h, backlight 2, watchdog petted):
+
+  | Night | Tree | 90 min | 3 h | 3 h | 3 h |
+  |---|---|---|---|---|---|
+  | 2026-12-22 | before (provider off) | 0.230 W | 0.233 W | 0.230 W | 0.224 W |
+  | 2026-12-23 | provider and display paths | 0.198 W | 0.198 W | 0.195 W | 0.190 W |
+
+  About 0.035 W (15 %) less, lower in every run. The `ddr` counter stayed
+  0 the first night and accumulated about 99 % of each run the second.
+  The gauge's whole-percent steps (see "Measuring sleep drain") mean each
+  figure rests on the estimate of the awake energy around the ticks; an
+  error of 10 % in that moves a figure by about 0.01 W, less than the
+  difference. The second night also had the Bluetooth UART fix (kernel
+  `dellimg-7.4-clean-v6`), which does not change what is on in sleep; the
+  first night's last run lost its Bluetooth to that bug.
 
 That the RSC really runs its sleep and wake sequence in OS-initiated mode is
 shown indirectly: a wake-set vote that the AOP does not acknowledge (an LDO
